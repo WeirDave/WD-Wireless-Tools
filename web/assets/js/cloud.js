@@ -1256,6 +1256,7 @@ function indexRowData() {
       staleness: p.staleness || null,
       cloudMtime: Number(p.cloud.mtime) || 0,
       localMtime: Number(p.local.mtime) || 0,
+      comparison: p.comparison || null,
 
       cloudOwner: (p.cloud.owner || ''),
       //: Where a download lands: the folder the server paired with this
@@ -1330,6 +1331,7 @@ function indexRowData() {
         staleness: p.staleness || null,
         cloudMtime: Number(p.cloud.mtime) || 0,
         localMtime: Number(p.local.mtime) || 0,
+        comparison: p.comparison || null,
         cloudOwner: (p.cloud.owner || ''),
         siteName: parentSite || p.cloud.siteName || '',
         entityKind: 'projects',
@@ -1475,11 +1477,16 @@ function isOutOfSync(row) {
      the cloud whatever the dates say: they match the cloud's whatever is
      missing, which is how such files read as "same" for as long as they did. */
   if (row && row.local && Number(row.local.surveyGaps) > 0) return true;
-  if (!row || !row.staleness) return false;
+  if (!row) return false;
   //: Through the same retirement test the row's own controls use, or the chip
   //: would go on counting a pair as settled from a measurement that no longer
   //: describes it.
   const cmp = compareResultFor(row);
+  //: Contents measured as different are out of step whatever the dates say. A
+  //: site read "all in sync" over a file whose check had just found its access
+  //: points differ, because the two saved dates agreed.
+  if (cmp && cmp.designDiffers) return true;
+  if (!row.staleness) return false;
   return !comparisonIsSettled(cmp);
 }
 
@@ -4650,6 +4657,24 @@ async function replaceNewerCloudWithLocal(cloudId, localPath, localName, cloudNa
   _enqueuePushLocalOverCloud(cloudId, localPath, localName, cloudName, true);
 }
 
+/* Same saved date, different contents. It asks, naming the project it will
+   delete, and does not send `overwriteNewer`: the server's own refusals still
+   apply if the cloud copy has moved since the list was drawn. */
+async function replaceDifferingCloudWithLocal(cloudId, localPath, localName, cloudName) {
+  const ok = await showConfirmModal(
+    'Replace the cloud copy with your local file?',
+    '<p>Upload your local <b>' + e(localName || '') + '.esx</b> and replace the cloud project '
+    + '<b>' + e(cloudName || '') + '</b>.</p>'
+    + '<p>The two have different contents and the same saved date. Anything changed only in '
+    + 'the cloud copy is lost.</p>'
+    + '<p class="sub">Your local file is uploaded and checked first; the old cloud project '
+    + 'is deleted only after that succeeds. It keeps its site. A cloud delete cannot be undone, '
+    + 'and anyone it was shared with loses access.</p>',
+    'Replace the cloud copy');
+  if (!ok) return;
+  _enqueuePushLocalOverCloud(cloudId, localPath, localName, cloudName);
+}
+
 async function pushLocalOverCloud(cloudId, localPath, localName, cloudName, matchType, surveyGaps) {
   /* A local file that has lost its survey samples would replace a cloud
      project that may still hold them. It can be what he means - the samples
@@ -4899,6 +4924,10 @@ function rowDetailHtml(r, stripe) {
          date sentence this replaced answered it, and was dropped the moment
          a comparison existed. */
       sentences.push(cmp.summary + checkedWhen(cmp));
+      if (!stale && cmp.designDiffers && c && l) {
+        sentences.push('The saved dates match, so neither copy is marked newer. '
+          + 'Choose which one to keep.');
+      }
     }
   } else if (stale === 'cloud_newer') {
     /* "what is the decision? Is that the last line where it says the cloud
@@ -4972,7 +5001,8 @@ function rowDetailHtml(r, stripe) {
   /* Matched on name alone, both sides current: the overwrite that upgrades the
      pair to a proven one. It used to hang off the middle lane. */
   const _settled = !!(cmp && cmp.identical);
-  if (!stale && !_settled && r.status === 'synced' && r.matchType === 'exact' && c && l) {
+  if (!stale && !_settled && !(cmp && cmp.designDiffers)
+      && r.status === 'synced' && r.matchType === 'exact' && c && l) {
     acts.push(rdAction('down', 'Download over local',
       'verifyReplaceLocal', [c.id, np(l.path), c.name, Number(c.mtime) || 0, Number(l.mtime) || 0],
       { quiet: true, writes: 'local',
@@ -5315,7 +5345,7 @@ function rdConfirmPair(r, unlocks) {
 
 function stalenessBadgeHtml(r) {
   const s = r.staleness;
-  if (!s) return '';
+  if (!s) return sameDateChoiceHtml(r);
 
   /* If he has already asked what really differs, that answer outranks
      everything below it - it is measured where the rest is inferred. It goes
@@ -5473,6 +5503,43 @@ function stalenessBadgeHtml(r) {
       + rdConfirmPair(r, 'replacing the cloud copy');
   }
   return '';
+}
+
+
+/* The saved dates agree and a comparison found the contents do not.
+
+   A tool that renames access points and leaves the saved date alone produces
+   exactly this, and the row answered it with the finding and no way to act on
+   it: neither side was "newer", so neither replace button was drawn and the
+   bulk Local -> Cloud was off. Which copy to keep is his call, so both are
+   offered and each asks first. */
+function sameDateChoiceHtml(r) {
+  const cmp = compareResultFor(r);
+  if (!cmp || !cmp.designDiffers || !r.cloud || !r.local) return '';
+  if (!/\.esx$/i.test(String(r.local.path || ''))) return '';
+  const upLabel = 'Replace cloud with local…';
+  const downLabel = 'Replace local with cloud…';
+  if (!PUSHABLE_MATCH_TYPES.has(r.matchType)) {
+    const why = 'These two were paired by guesswork - a shared site code or '
+      + 'similar wording - so replacing either one could overwrite a different '
+      + 'project. Confirm the pair and both become available.';
+    return rdUnavailable('up', upLabel, why, 'cloud')
+      + rdUnavailable('down', downLabel, why, 'local')
+      + rdConfirmPair(r, 'replacing either copy');
+  }
+  const notMine = ownershipBlock(r.cloud);
+  const up = notMine
+    ? rdUnavailable('up', upLabel,
+        notMine + ' Replacing it would delete their project.', 'cloud')
+    : rdAction('up', upLabel, 'replaceDifferingCloudWithLocal',
+        [r.cloud.id, np(r.local.path), r.local.name || '', r.cloud.name || ''],
+        { writes: 'cloud',
+          title: 'Keep your local file: upload it over the cloud copy. You are asked to confirm first.' });
+  return up + rdAction('down', downLabel, 'verifyReplaceLocal',
+    [r.cloud.id, np(r.local.path), r.cloud.name || '', Number(r.cloud.mtime) || 0,
+     Number(r.local.mtime) || 0, true],
+    { writes: 'local',
+      title: 'Keep the cloud copy: download it over your local file. You are asked to confirm first.' });
 }
 
 
@@ -7465,7 +7532,7 @@ function _confirmPullOverLocal(r, fileName, cloudName, cloudMtime, localMtime) {
     'Download and discard local changes');
 }
 
-async function verifyReplaceLocal(cloudId, localPath, cloudName, cloudMtime, localMtime) {
+async function verifyReplaceLocal(cloudId, localPath, cloudName, cloudMtime, localMtime, sameDate) {
   const fileName = String(localPath).split(/[\\/]/).pop() || localPath;
   const lines = [
     `Download the cloud copy of "${cloudName}" over your local file?`,
@@ -7475,7 +7542,9 @@ async function verifyReplaceLocal(cloudId, localPath, cloudName, cloudMtime, loc
     `Cloud   last edited ${staleWhen(cloudMtime)}`,
     '',
     'Your local file is replaced by the copy Ekahau is holding. No second copy is kept - the cloud one is it.',
-    'If your local copy turns out to be the newer one, nothing is changed.',
+    sameDate === true
+      ? 'The two copies have different contents and the same saved date. Anything changed only in your local file is lost.'
+      : 'If your local copy turns out to be the newer one, nothing is changed.',
   ];
   if (!confirm(lines.join('\n'))) return;
 
@@ -8514,6 +8583,37 @@ function clearSelection() {
   const sa = document.getElementById('selAll'); if (sa) sa.checked = false;
   updateBulkBar();
 }
+/* Why a selected file has nothing to move, in words about that file. The
+   standing text asked for "matched rows" over a matched row he had just
+   ticked. Empty when the selection holds no file pair. `typeof` for the probes
+   that slice the bulk bar out on its own. */
+function _whyNothingToCopy(items, dir) {
+  if (typeof compareResultFor !== 'function') return '';
+  const files = items.filter(d => d.kind === 'pair'
+    && /\.esx$/i.test(String(d.localPath || '')));
+  if (!files.length) return '';
+  const button = dir === 'to-cloud' ? 'Local → Cloud' : 'Cloud → Local';
+  const found = files.map(d => ({ d, cmp: compareResultFor({
+    cloud: { id: d.cloudId, mtime: d.cloudMtime },
+    local: { path: d.localPath, mtime: d.localMtime },
+    comparison: d.comparison || null }) }));
+  if (dir === 'to-cloud') {
+    const theirs = found.find(f => !iOwn({ owner: f.d.cloudOwner }));
+    if (theirs) return ownershipBlock({ owner: theirs.d.cloudOwner });
+  }
+  if (found.some(f => !f.d.staleness && !f.cmp)) {
+    return 'The saved dates match, so neither copy is marked newer. Press Check '
+      + 'differences first: if the contents differ, ' + button + ' becomes available.';
+  }
+  if (found.every(f => f.cmp && !f.cmp.designDiffers)) {
+    return 'Checked: the contents match, so there is nothing to copy.';
+  }
+  if (found.some(f => !PUSHABLE_MATCH_TYPES.has(f.d.matchType))) {
+    return 'This pair was matched by guesswork. Use Confirm this pair on the row first.';
+  }
+  return '';
+}
+
 function updateBulkBar() {
   const n = selected.size;
   document.getElementById('selCount').textContent = n ? n + ' selected' : '';
@@ -8638,13 +8738,15 @@ function updateBulkBar() {
   const syncToTip = currentTab === 'projects'
     ? 'Cloud → Local: renames matched local files to the cloud name, and downloads cloud-only projects as .esx files'
     : 'Cloud → Local: renames matched local folders, and creates a local folder for any cloud-only site, downloading the projects inside it';
+  const whyDown = planToLocal.total ? '' : _whyNothingToCopy(syncItems, 'to-local');
+  const whyUp = planToCloud.total ? '' : _whyNothingToCopy(syncItems, 'to-cloud');
   setBtn('bulkSyncTo', true, planToLocal.total > 0,
-    currentTab === 'sites'
+    whyDown ? whyDown : currentTab === 'sites'
       ? 'Sync → needs matched sites, or cloud-only sites to create locally'
       : 'Sync → needs matched rows, cloud-only projects, or a cloud-only site',
     syncToTip);
   setBtn('bulkSyncFrom', true, planToCloud.total > 0,
-    currentTab === 'sites'
+    whyUp ? whyUp : currentTab === 'sites'
       ? 'Sync ← needs matched sites, or local-only sites to create in the cloud'
       : 'Sync ← needs matched rows, local-only .esx files, or a local-only site',
     syncFromTip);
@@ -8840,12 +8942,24 @@ function syncPlan(items, dir) {
 
   const stale = (d, which) => isFilePair(d) && d.staleness === which;
 
+  /* The dates agree and a comparison found the contents do not. Neither side is
+     newer, so the direction he pressed says which copy to keep. `typeof` for
+     the probes that slice this function out on its own. */
+  const differs = (d) => {
+    if (!isFilePair(d) || d.staleness || typeof compareResultFor !== 'function') return false;
+    const cmp = compareResultFor({
+      cloud: { id: d.cloudId, mtime: d.cloudMtime },
+      local: { path: d.localPath, mtime: d.localMtime },
+      comparison: d.comparison || null });
+    return !!(cmp && cmp.designDiffers);
+  };
+
   // Content first: a pair that is stale is not merely misnamed.
   const contentPulls = dir === 'to-local'
-    ? allPairs.filter(d => stale(d, 'cloud_newer') && mayPull(d))
+    ? allPairs.filter(d => (stale(d, 'cloud_newer') || differs(d)) && mayPull(d))
     : [];
   const contentPushes = dir === 'to-cloud'
-    ? allPairs.filter(d => stale(d, 'local_newer') && mayPush(d))
+    ? allPairs.filter(d => (stale(d, 'local_newer') || differs(d)) && mayPush(d))
     : [];
 
   /* Refused, and reported as refused. Only a guessed pairing reaches these -
@@ -8890,7 +9004,9 @@ function syncPlan(items, dir) {
     if (d.entityKind !== 'sites' && !iOwn({ owner: d.cloudOwner })) return 'not-mine';
     return '';
   };
-  const unchanged = dir === 'to-cloud' ? named.filter(namesAgree) : [];
+  //: Both directions. Coming down, a pair whose names agreed lit `Cloud → Local`
+  //: for a rename to the name it already had.
+  const unchanged = named.filter(namesAgree);
   const pairs = named.filter(d => !unchanged.includes(d) && !renameRefusal(d));
   const blockedRenames = named
     .filter(d => !unchanged.includes(d) && renameRefusal(d))
@@ -9008,8 +9124,15 @@ async function bulkSync(dir) {
     return n + kids.length;
   }, 0);
   const parts = [];
-  if (contentPulls.length) parts.push(`Sync <b>${contentPulls.length}</b> file${contentPulls.length === 1 ? '' : 's'} — the newer cloud copy replaces the older local one`);
-  if (contentPushes.length) parts.push(`Send <b>${contentPushes.length}</b> newer local file${contentPushes.length === 1 ? '' : 's'} up — each replaces its cloud project`);
+  //: A content move with no date difference is one a comparison found.
+  const newerPulls = contentPulls.filter(d => d.staleness);
+  const newerPushes = contentPushes.filter(d => d.staleness);
+  const samePulls = contentPulls.length - newerPulls.length;
+  const samePushes = contentPushes.length - newerPushes.length;
+  if (newerPulls.length) parts.push(`Sync <b>${newerPulls.length}</b> file${newerPulls.length === 1 ? '' : 's'} — the newer cloud copy replaces the older local one`);
+  if (samePulls) parts.push(`Replace <b>${samePulls}</b> local file${samePulls === 1 ? '' : 's'} with the cloud copy — the contents differ and the saved dates match`);
+  if (newerPushes.length) parts.push(`Send <b>${newerPushes.length}</b> newer local file${newerPushes.length === 1 ? '' : 's'} up — each replaces its cloud project`);
+  if (samePushes) parts.push(`Send <b>${samePushes}</b> local file${samePushes === 1 ? '' : 's'} up — the contents differ and the saved dates match; each replaces its cloud project`);
   const pullRenames = contentPulls.filter(d => (d.cloudName || '').trim()
     && (d.localName || '').trim() !== (d.cloudName || '').trim());
   if (pullRenames.length) parts.push(`Rename <b>${pullRenames.length}</b> of those local files to match ${pullRenames.length === 1 ? 'its' : 'their'} cloud name${pullRenames.length === 1 ? '' : 's'}`);
@@ -9043,10 +9166,14 @@ async function bulkSync(dir) {
         <td class="sync-plan-name">${e(d.cloudName || d.localName || '')}</td>
         <td class="sync-plan-dir">&#11015; cloud &rarr; local</td>
         <td class="sync-plan-when">cloud ${e(fmtRelDate(d.cloudMtime))}<br>
-          <span class="sub">local ${e(fmtRelDate(d.localMtime))}</span></td>
+          <span class="sub">local ${e(fmtRelDate(d.localMtime))}</span>
+          ${d.staleness ? '' : '<br><span class="sub">same date, contents differ</span>'}</td>
       </tr>`).join('');
     body += `
-      <p class="sync-plan-lead">Sync — each of these takes the newer side:</p>
+      <p class="sync-plan-lead">${samePulls
+        ? 'Each local file below is replaced by its cloud copy:'
+        : 'Sync — each of these takes the newer side:'}</p>
+      ${samePulls ? '<p class="sub warn">Anything changed only in a local file marked <b>same date</b> is lost.</p>' : ''}
       <div class="sync-plan-wrap"><table class="sync-plan">
         <thead><tr><th>File</th><th>Direction</th><th>Last saved</th></tr></thead>
         <tbody>${rows}</tbody>
@@ -9080,10 +9207,11 @@ async function bulkSync(dir) {
         <td class="sync-plan-dir">&#11014; up</td>
         <td class="sync-plan-name">${e(d.cloudName || '')}</td>
         <td class="sync-plan-when">local ${e(fmtRelDate(d.localMtime))}<br>
-          <span class="sub">cloud ${e(fmtRelDate(d.cloudMtime))}</span></td>
+          <span class="sub">cloud ${e(fmtRelDate(d.cloudMtime))}</span>
+          ${d.staleness ? '' : '<br><span class="sub">same date, contents differ</span>'}</td>
       </tr>`).join('');
     body += `
-      <p class="sync-plan-lead">Send <b>${contentPushes.length}</b> newer local
+      <p class="sync-plan-lead">Send <b>${contentPushes.length}</b> ${samePushes ? '' : 'newer '}local
         file${contentPushes.length === 1 ? '' : 's'} up:</p>
       <div class="sync-plan-wrap"><table class="sync-plan">
         <thead><tr><th>Your file</th><th>Direction</th><th>Replaces this cloud project</th><th>Last saved</th></tr></thead>
@@ -9312,7 +9440,7 @@ async function bulkSync(dir) {
 function syncEverythingPlan() {
   const down = [], up = [], upBlocked = [], inSync = [], fresh = [];
   const downBlocked = [], diverged = [], siteRenames = [], othersFresh = [];
-  const shortLocal = [];
+  const shortLocal = [], sameDate = [];
   const seenPair = new Set(), seenCloud = new Set();
 
   const isFile = (l) => /\.esx$/i.test(String((l && l.path) || ''));
@@ -9360,6 +9488,11 @@ function syncEverythingPlan() {
       /* In step by date, short by content. The dates cannot see it, so this
          is the pair a date-only plan reported as already matching. */
       down.push(row);
+    } else if (typeof compareResultFor === 'function'
+               && (compareResultFor(pr) || {}).designDiffers) {
+      /* Checked and different, with the same saved date. Sync picks the newer
+         side and there is none, so it is named rather than counted as done. */
+      sameDate.push(row);
     } else inSync.push(row);
   };
 
@@ -9418,7 +9551,7 @@ function syncEverythingPlan() {
   (data.localOnly || []).forEach(l => walkKids(l.children, l.name));
   if (data.orphans) (data.orphans.cloudOnly || []).forEach(c => takeCloud(c));
 
-  return { down, up, upBlocked, downBlocked, fresh, othersFresh, inSync, diverged, siteRenames, shortLocal };
+  return { down, up, upBlocked, downBlocked, fresh, othersFresh, inSync, diverged, siteRenames, shortLocal, sameDate };
 }
 
 function _syncSiteRowsHtml(rows) {
@@ -9560,11 +9693,21 @@ async function syncEverything() {
       + ' not part of a sync. Download one from its own row if you want it.'
     : '';
 
+  const nSame = (plan.sameDate || []).length;
+  const sameNote = nSame
+    ? nSame + ' file' + (nSame === 1 ? ' differs' : 's differ') + ' from the cloud with the same saved date, so '
+      + 'Sync cannot pick a side. Use Replace cloud with local… or Replace local with cloud… on the row.'
+    : '';
+
   if (!willDo) {
     // Still say what is waiting to go up - that is the half of the loop this
     // cannot finish yet, and silence would read as "all done".
     const stuck = plan.upBlocked.length + plan.downBlocked.length;
     const shorts = (plan.shortLocal || []).length;
+    if (sameNote) {
+      toast(sameNote, 'info');
+      return;
+    }
     if (shorts && !stuck) {
       toast(shorts + ' newer local file' + (shorts === 1 ? ' is' : 's are')
         + ' missing survey data, so ' + (shorts === 1 ? 'it was' : 'they were')
@@ -9588,6 +9731,7 @@ async function syncEverything() {
      screen was frightening. */
   let body = '<p class="sub">Tick what you want. Nothing happens to anything '
     + 'you untick, and nothing happens at all until you press the button.</p>';
+  if (sameNote) body += '<p class="sub warn">' + e(sameNote) + '</p>';
 
   if (plan.siteRenames.length) {
     const n = plan.siteRenames.length;

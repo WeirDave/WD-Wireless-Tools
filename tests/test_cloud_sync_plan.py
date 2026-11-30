@@ -116,7 +116,8 @@ class SyncMovesContent(unittest.TestCase):
         """The old behaviour is not lost - a matched pair whose sides agree in
         age but not in name is exactly what rename is for."""
         self.run_block("""
-          var plan = syncPlan([pair('a', null)], 'to-local');
+          var d = pair('a', null); d.localName = 'a renamed';
+          var plan = syncPlan([d], 'to-local');
           check('no content moves', plan.contentPulls.length === 0);
           check('it is a rename', plan.pairs.length === 1);
           done();
@@ -235,6 +236,7 @@ class SyncMovesContent(unittest.TestCase):
         self.run_block("""
           var items = [pair('down1','cloud_newer'), pair('down2','cloud_newer'),
                        pair('up1','local_newer'), pair('same', null)];
+          items[3].localName = 'same renamed';
           var plan = syncPlan(items, 'to-local');
           check('two come down: ' + names(plan.contentPulls),
                 names(plan.contentPulls) === 'down1,down2');
@@ -266,12 +268,21 @@ class SyncMovesContent(unittest.TestCase):
         directory."""
         self.run_block("""
           var site = { kind: 'pair', cloudId: 's1', cloudName: 'Building A',
-                       localName: 'Building A', localPath: '/l/Building A',
+                       localName: 'Bldg A', localPath: '/l/Bldg A',
                        staleness: 'cloud_newer', cloudMtime: 200, localMtime: 100 };
           var plan = syncPlan([site], 'to-local');
           check('a folder is not content-transferred',
                 plan.contentPulls.length === 0);
           check('it stays an ordinary matched row', plan.pairs.length === 1);
+          done();
+        """)
+
+    def test_a_name_that_already_agrees_is_not_renamed_coming_down(self):
+        """It lit `Cloud → Local` for a rename to the name the file had."""
+        self.run_block("""
+          var plan = syncPlan([pair('a', null)], 'to-local');
+          check('no rename queued: ' + plan.pairs.length, plan.pairs.length === 0);
+          check('nothing counted as work: ' + plan.total, plan.total === 0);
           done();
         """)
 

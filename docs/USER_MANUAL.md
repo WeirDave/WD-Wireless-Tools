@@ -353,8 +353,9 @@ means it belongs to a duplicate group; click it to jump there.
 
 **What the date means.** The date on each side is when the project was last
 edited inside Ekahau, read from the file itself. Copying, OneDrive sync and
-renaming the file do not change it. The same date on both sides means the
-same version.
+renaming the file do not change it. The same date on both sides normally means
+the same version; see [Which side is newer](#which-side-is-newer) for the
+exception.
 
 **Size is not shown and not used for matching.** Ekahau Cloud stores projects
 uncompressed and your disk stores them compressed, so the same project can
@@ -365,7 +366,7 @@ to show only those rows; click **items** to clear it.
 
 | Count | Shows |
 |---|---|
-| **out of sync** | pairs where one side was edited more recently |
+| **out of sync** | pairs where one side was edited more recently, or a check found the contents differ |
 | **name mismatches** | pairs whose names differ |
 | **name matches** | pairs matched on an identical name only, not proven |
 | **external** | projects owned by someone else and shared with you |
@@ -475,6 +476,14 @@ the old cloud project.
 **Replace cloud with local…** appears on a **Cloud newer** row, for when you
 want an older local file to win anyway. It asks once, shows both dates, and
 says that every change made in the cloud since your local save is lost.
+
+**When the dates match but the contents differ.** Some changes leave the saved
+date alone, for example renaming access points with AP Labeler. Neither side
+is tagged **Newer**. Run **Check differences** (or **Check what differs** in the
+row's **⋯** menu). If it finds real differences, the row offers **Replace cloud
+with local…** and **Replace local with cloud…**, and the toolbar's **Local →
+Cloud** and **Cloud → Local** become available for that file. Pick the copy to
+keep; each asks first. The copy you do not keep is lost.
 
 **Check what differs** downloads a copy of the cloud project and compares it
 with your file. It changes nothing on either side. Do this before you
