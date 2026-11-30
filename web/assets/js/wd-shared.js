@@ -72,6 +72,29 @@
     WD.syncFavicon();
   };
 
+  /* Mark an .esx as saved now, when a tool has changed what is in it.
+
+     Cloud Manager decides which copy is newer from the date Ekahau keeps in
+     `project.json`, at `project.history.modifiedAt`. A save that leaves it
+     alone reads as the same age as the file it was made from, so the edited
+     copy is never marked newer. `tools/esx_stamp.py` is the same rule on the
+     server. A project with nowhere to put the date is saved as it is. */
+  WD.stampEsxSaved = function (zip, now) {
+    var entry = zip && zip.file('project.json');
+    if (!entry) return Promise.resolve(false);
+    return entry.async('string').then(function (text) {
+      var doc, history;
+      try {
+        doc = JSON.parse(text);
+        history = doc.project.history;
+      } catch (e) { return false; }
+      if (!history || typeof history !== 'object') return false;
+      history.modifiedAt = (now || new Date()).toISOString();
+      zip.file('project.json', JSON.stringify(doc));
+      return true;
+    });
+  };
+
   WD.esc = function (s) {
     if (s == null) return '';
     var d = document.createElement('div');

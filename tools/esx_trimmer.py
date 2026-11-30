@@ -70,6 +70,7 @@ from pathlib import Path
 
 from tools import image_format
 from tools import esx_guard
+from tools import esx_stamp
 
 # Files whose entries carry `location.coord` and a `location.floorPlanId`.
 POINT_FILES = {
@@ -1585,6 +1586,11 @@ def _run(source: Path, dest: Path | None, margin, dry_run: bool,
     if dry_run:
         report.bytes_after = report.bytes_before
         return report
+
+    #: Only a write that changed something is a save. A copy with nothing cut
+    #: or repaired keeps the date of the file it is a copy of.
+    if (dirty or new_images) and esx_stamp.mark(members.get(esx_stamp.MEMBER)):
+        dirty.add(esx_stamp.MEMBER)
 
     tmp = Path(str(dest) + ".tmp")
     tmp.parent.mkdir(parents=True, exist_ok=True)

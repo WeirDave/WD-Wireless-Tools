@@ -447,6 +447,18 @@ Two registry tests each match a bug that shipped: "no setting lives in two
 stores", and "every `settings/update` sends a `patch` envelope" (a page posted
 `{report: {...}}`, saved nothing, and reported success).
 
+## A tool that changes a project stamps the saved date
+
+Cloud Manager reads which copy is newer from `project.history.modifiedAt`, so
+every write that changes a design moves it: `tools/esx_stamp.py` on the server,
+`WD.stampEsxSaved` in the browser. A new writer calls one of them and gets a
+case in `tests/test_tools_that_change_a_project_move_its_saved_date.py`. The
+same applies to a session editing an `.esx` by hand. **The writes that bring a
+file into line with the cloud must not** - the name fix, reconcile and download
+- or the file reads as newer than the copy it was just matched to. A pair whose
+dates agree and whose contents differ is still possible, and Cloud Manager
+offers both replacements once a comparison has found it.
+
 ## A downloaded `.esx` has to carry the survey samples
 
 A survey record names its samples and does not hold them: they are the zip's

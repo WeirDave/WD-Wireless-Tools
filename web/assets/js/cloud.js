@@ -4625,7 +4625,13 @@ function _enqueuePushLocalOverCloud(cloudId, localPath, localName, cloudName, ov
 
   /* Same contract as the pull: the pair is re-evaluated and the row says what
      is now true, rather than waiting for a poll to notice. */
-  handle.promise.then(() => settlePair(cloudId, localPath))
+  /* Once the old project has been removed, the id this row carried names
+     nothing: comparing against it ended every successful replace on "Could not
+     confirm the result". The server verified the new copy before it deleted,
+     and the refresh draws the new pair. */
+  handle.promise.then(r => (r && r.deletedOld
+    ? _setRowBusy(cloudId, localPath, null)
+    : settlePair(cloudId, localPath)))
         .catch(() => _setRowBusy(cloudId, localPath, null));
   return handle;
 }
@@ -9228,18 +9234,23 @@ async function bulkSync(dir) {
     }
   }
 
-  /* Refused, and it is the same refusal the row makes. Only a guessed pairing
-     reaches here - a shared site code, or similar wording - where the two
-     names are not even the same and there is nothing to confirm against. */
+  /* Refused, and it is the same refusal the row makes. Two reasons reach
+     here with two remedies: a project somebody else owns, which nothing on
+     this page lifts, and a guessed pairing, which confirming does. */
   if (blockedPushes.length) {
-    const names = blockedPushes
-      .map(d => e(d.localName || d.cloudName || '')).join(', ');
-    body += `
-      <p class="sub warn"><b>${blockedPushes.length} newer local file${blockedPushes.length === 1 ? ' is' : 's are'} not sent up:</b>
-        ${names}. These were paired by guesswork — a shared site code or
+    const namesOf = list => list.map(d => e(d.localName || d.cloudName || '')).join(', ');
+    const theirs = blockedPushes.filter(d => !iOwn({ owner: d.cloudOwner }));
+    const guessed = blockedPushes.filter(d => !theirs.includes(d));
+    if (guessed.length) body += `
+      <p class="sub warn"><b>${guessed.length} local file${guessed.length === 1 ? ' is' : 's are'} not sent up:</b>
+        ${namesOf(guessed)}. These were paired by guesswork — a shared site code or
         similar wording — so replacing the cloud copy would risk deleting a
         project that was never the counterpart, and that cannot be undone.
-        Use <b>Confirm this pair</b> on the row, and ${blockedPushes.length === 1 ? 'it joins' : 'they join'} the run.</p>`;
+        Use <b>Confirm this pair</b> on the row, and ${guessed.length === 1 ? 'it joins' : 'they join'} the run.</p>`;
+    if (theirs.length) body += `
+      <p class="sub warn"><b>${theirs.length} local file${theirs.length === 1 ? ' is' : 's are'} not sent up:</b>
+        ${namesOf(theirs)}. The cloud project belongs to somebody else, and
+        Ekahau lets only the owner replace it.</p>`;
   }
 
   if (blockedPulls.length) {
@@ -9464,6 +9475,8 @@ function syncEverythingPlan() {
       matchType: pr.matchType,
       surveyGaps: Number(pr.local.surveyGaps) || 0,
     };
+    //: Why a push is refused, which decides what the dialog can offer.
+    const markTheirs = () => { if (!iOwn(pr.cloud)) row.theirs = true; };
     /* Both sides moved since this machine last had them the same, which
        two dates cannot say and a recorded sync point can. It is taken out of
        the run entirely rather than sorted into a direction: copying either
@@ -9483,6 +9496,7 @@ function syncEverythingPlan() {
       //: ends in a cloud delete, and Ekahau refuses that to anyone but the
       //: owner, so an unowned pair belongs in the blocked list the dialog
       //: shows rather than in the run.
+      markTheirs();
       (PUSHABLE_MATCH_TYPES.has(pr.matchType) && iOwn(pr.cloud) ? up : upBlocked).push(row);
     } else if (row.surveyGaps > 0 && PULLABLE_MATCH_TYPES.has(pr.matchType)) {
       /* In step by date, short by content. The dates cannot see it, so this
@@ -9702,7 +9716,8 @@ async function syncEverything() {
   if (!willDo) {
     // Still say what is waiting to go up - that is the half of the loop this
     // cannot finish yet, and silence would read as "all done".
-    const stuck = plan.upBlocked.length + plan.downBlocked.length;
+    const theirs = plan.upBlocked.filter(d => d.theirs).length;
+    const stuck = plan.upBlocked.length - theirs + plan.downBlocked.length;
     const shorts = (plan.shortLocal || []).length;
     if (sameNote) {
       toast(sameNote, 'info');
@@ -9711,6 +9726,12 @@ async function syncEverything() {
     if (shorts && !stuck) {
       toast(shorts + ' newer local file' + (shorts === 1 ? ' is' : 's are')
         + ' missing survey data, so ' + (shorts === 1 ? 'it was' : 'they were')
+        + ' not sent up. Nothing else to do.', 'info');
+      return;
+    }
+    if (theirs && !stuck) {
+      toast(theirs + ' newer local file' + (theirs === 1 ? ' belongs' : 's belong')
+        + ' to a project somebody else owns, so ' + (theirs === 1 ? 'it was' : 'they were')
         + ' not sent up. Nothing else to do.', 'info');
       return;
     }
@@ -9853,14 +9874,19 @@ async function syncEverything() {
   }
 
   if (plan.upBlocked.length || plan.downBlocked.length) {
-    const n = plan.upBlocked.length + plan.downBlocked.length;
-    const names = [...plan.upBlocked, ...plan.downBlocked]
-      .map(d => e(d.localName || d.cloudName || '')).join(', ');
-    body += '<p class="sub warn"><b>' + n + ' file' + (n === 1 ? '' : 's')
-      + ' cannot move either way yet:</b> ' + names + '. These were paired by '
+    const theirs = plan.upBlocked.filter(d => d.theirs);
+    const guessed = [...plan.upBlocked.filter(d => !d.theirs), ...plan.downBlocked];
+    const namesOf = list => list.map(d => e(d.localName || d.cloudName || '')).join(', ');
+    const n = guessed.length;
+    if (n) body += '<p class="sub warn"><b>' + n + ' file' + (n === 1 ? '' : 's')
+      + ' cannot move either way yet:</b> ' + namesOf(guessed) + '. These were paired by '
       + 'guesswork — a shared site code or similar wording — so neither side '
       + 'can safely replace the other. Use <b>Confirm this pair</b> on the '
       + 'row and they join the next run.</p>';
+    const t = theirs.length;
+    if (t) body += '<p class="sub warn"><b>' + t + ' newer local file' + (t === 1 ? '' : 's')
+      + ' not sent up:</b> ' + namesOf(theirs) + '. The cloud project belongs to '
+      + 'somebody else, and Ekahau lets only the owner replace it.</p>';
   }
 
   /* Named on its own rather than folded into the blocked group, because the
@@ -10018,7 +10044,8 @@ function _reportSyncOutcome(results, plan, ran) {
   /* What is left, and whether anything is left. The old line said "N still to
      go up (one row at a time)" whether or not he had just sent them up, because
      nothing here could. */
-  const left = (plan.upBlocked || []).length + (plan.downBlocked || []).length;
+  const left = (plan.upBlocked || []).filter(d => !d.theirs).length
+    + (plan.downBlocked || []).length;
   const notPicked = plan.up.length - ((ran && ran.pushed) || 0);
   if (left) {
     if (!results.failed) tone = 'info';

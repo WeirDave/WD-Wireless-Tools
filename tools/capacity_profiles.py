@@ -29,6 +29,7 @@ import zipfile
 from pathlib import Path
 from tools.user_dir import user_dir
 from tools import esx_guard
+from tools import esx_stamp
 from tools import atomic_write
 
 USER_DIR = user_dir() / "capacity"
@@ -1480,6 +1481,8 @@ def apply_to(src_path, dest_path, template, occupants,
         if isinstance(a, dict) and a.get("floorPlanId") in target_ids
         and a.get("id") not in touched and a.get("id") not in cleared_ids
         and a.get("requirementId") and not a.get("capacityItems"))
+
+    esx_stamp.mark(members.get(esx_stamp.MEMBER))
 
     # Build the new archive beside the destination first, so a failure part-way
     # through never lands on top of a real project.

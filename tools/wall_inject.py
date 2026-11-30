@@ -40,6 +40,7 @@ import uuid
 import zipfile
 from pathlib import Path
 from tools import esx_guard
+from tools import esx_stamp
 
 MEMBER = "wallTypes.json"
 
@@ -369,7 +370,8 @@ def inject(esx_path, wall_types: list, dest=None) -> dict:
     tmp = target.with_suffix(target.suffix + ".wd-inject.tmp")
     try:
         # `dest` may be another file; the source is still `path`.
-        esx_guard.copy_with_replacements(path, tmp, {MEMBER: members[MEMBER]})
+        esx_guard.copy_with_replacements(
+            path, tmp, {MEMBER: members[MEMBER], **esx_stamp.replacement(path)})
         tmp.replace(target)
     except OSError as exc:
         tmp.unlink(missing_ok=True)

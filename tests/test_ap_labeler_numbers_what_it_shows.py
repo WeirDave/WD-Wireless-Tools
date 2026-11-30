@@ -314,6 +314,8 @@ function esc(s) { return String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;');
 function escAttr(s) { return String(s).replace(/&/g, '&amp;').replace(/"/g, '&quot;'); }
 function toast() {}
 var window = {};
+// The date stamp has its own tests; the zip here is a stand-in with no members.
+var WD = { stampEsxSaved: function () { return Promise.resolve(false); } };
 var shown = [];
 function showFloor(id) { shown.push(id); }
 var asked = [];
@@ -409,7 +411,7 @@ S.preview = [row('fl-a', 'Simulated AP-47'),
 var built = 0;
 S.zip = { file: function () {}, generateAsync: function () { built++; return new Promise(function () {}); } };
 window.arDownload();
-console.log(JSON.stringify({ asked: asked, built: built }));
+setTimeout(function () { console.log(JSON.stringify({ asked: asked, built: built })); }, 0);
 """.replace("ANSWER_HERE", json.dumps(answer)))
 
     def test_downloading_asks_first_and_names_the_ap(self):
@@ -441,7 +443,7 @@ S.preview = [{ ap: { id: 'ap-1' }, oldName: 'Simulated AP-47', newName: 'AP-001'
 var built = 0;
 S.zip = { file: function () {}, generateAsync: function () { built++; return new Promise(function () {}); } };
 window.arDownload();
-console.log(JSON.stringify({ asked: asked.length, built: built }));
+setTimeout(function () { console.log(JSON.stringify({ asked: asked.length, built: built })); }, 0);
 """)
         self.assertEqual(got, {"asked": 0, "built": 1})
 

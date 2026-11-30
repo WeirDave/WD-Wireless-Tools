@@ -29,6 +29,7 @@ import zipfile
 from dataclasses import dataclass, field
 from pathlib import Path
 from tools import esx_guard
+from tools import esx_stamp
 
 FT = 0.3048
 
@@ -287,7 +288,8 @@ def repair_project(path: Path, heights: dict[str, float]) -> dict:
                  + "\n").encode("utf-8")
     tmp = path.with_suffix(path.suffix + ".wd-audit.tmp")
     try:
-        esx_guard.copy_with_replacements(path, tmp, {"wallTypes.json": new_types})
+        esx_guard.copy_with_replacements(
+            path, tmp, {"wallTypes.json": new_types, **esx_stamp.replacement(path)})
         tmp.replace(path)
     except OSError as e:
         tmp.unlink(missing_ok=True)

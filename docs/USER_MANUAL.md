@@ -477,9 +477,13 @@ the old cloud project.
 want an older local file to win anyway. It asks once, shows both dates, and
 says that every change made in the cloud since your local save is lost.
 
-**When the dates match but the contents differ.** Some changes leave the saved
-date alone, for example renaming access points with AP Labeler. Neither side
-is tagged **Newer**. Run **Check differences** (or **Check what differs** in the
+**Files saved by the other tools.** AP Labeler, Quick Walls, PlanTrim, Capacity
+and Prep set the saved date when they change a project, so the changed copy is
+tagged **Newer**.
+
+**When the dates match but the contents differ.** A change made some other way,
+or a file saved by an earlier version of these tools, can leave the saved date
+alone. Neither side is tagged **Newer**. Run **Check differences** (or **Check what differs** in the
 row's **⋯** menu). If it finds real differences, the row offers **Replace cloud
 with local…** and **Replace local with cloud…**, and the toolbar's **Local →
 Cloud** and **Cloud → Local** become available for that file. Pick the copy to

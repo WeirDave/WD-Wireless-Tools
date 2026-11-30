@@ -126,10 +126,11 @@ class WallRepairTests(_Tmp):
             with mock.patch.object(esx_guard, "copy_with_replacements", watch):
                 result = wall_audit.repair_project(esx, {"concrete": 3.0})
         self.assertTrue(result.get("ok"), result)
-        self.assertEqual(["wallTypes.json"], first)
+        self.assertEqual(["wallTypes.json", "project.json"], first)
         after = _everything(esx)
         for name in before:
-            if name != "wallTypes.json":
+            #: `project.json` carries the saved date, which a repair moves.
+            if name not in ("wallTypes.json", "project.json"):
                 self.assertEqual(before[name], after[name], name)
         self.assertEqual(3.0, json.loads(after["wallTypes.json"])
                          ["wallTypes"][0]["upperEdge"])

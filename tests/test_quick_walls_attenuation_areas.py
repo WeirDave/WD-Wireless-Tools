@@ -276,6 +276,8 @@ globalThis.fileName = 'x.esx'; globalThis.wallTypes = [];
 globalThis.areaMember = null; globalThis.areaDoc = null; globalThis.areaKey = null;
 globalThis.areaTypes = []; globalThis.areaPresets = []; globalThis.areaDirty = false;
 globalThis.areaEditing = -1; globalThis.areaUsage = {}; globalThis.areaUsageKnown = false;
+globalThis.WD = Object.assign(globalThis.WD || {},
+  { stampEsxSaved: async () => false });
 globalThis.nativeSave = async () => 'saved'; globalThis.revealSourceFolder = () => {};
 
 eval(between('async function areaPresetCall', '/* The footer says what Save will write')

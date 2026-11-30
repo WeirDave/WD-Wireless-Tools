@@ -1720,6 +1720,7 @@ async function saveEsx() {
     esxZip.file(areaMember, JSON.stringify(areaDoc, null, 2));
   }
 
+  await WD.stampEsxSaved(esxZip);
   const blob = await esxZip.generateAsync({ type: 'blob', compression: 'DEFLATE' });
   const defaultName = fileName.replace('.esx', '_modified.esx');
   const result = await nativeSave(blob, defaultName, 'Ekahau Project File', { 'application/octet-stream': ['.esx'] });

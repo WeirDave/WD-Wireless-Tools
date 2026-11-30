@@ -3018,7 +3018,9 @@
     $('arDownloadBtn').disabled = true;
     $('arDownloadBtn').textContent = 'Building…';
 
-    S.zip.generateAsync({ type: 'blob', compression: 'DEFLATE' }).then(function (blob) {
+    WD.stampEsxSaved(S.zip).then(function () {
+      return S.zip.generateAsync({ type: 'blob', compression: 'DEFLATE' });
+    }).then(function (blob) {
       var name = S.file.name.replace(/\.esx$/i, '') + ' (labeled).esx';
       var url = URL.createObjectURL(blob);
       var a = document.createElement('a');
