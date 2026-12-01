@@ -39,7 +39,7 @@ const API_MAP = {
   forget_login: ['forget_login', []],
   get_data: ['get_data', ['kind']],
   rename_cloud: ['rename_cloud', ['kind', 'id', 'name']],
-  copy_name_to_cloud: ['copy_name_to_cloud', ['path', 'cloudId']],
+  copy_name_to_cloud: ['copy_name_to_cloud', ['path', 'cloudId', 'opId']],
   delete_cloud: ['delete_cloud', ['kind', 'id']],
   create_site: ['create_site', ['name']],
   create_local_folder: ['create_local_folder', ['name']],
@@ -4524,9 +4524,16 @@ function nameCopyPlan(items, dir) {
     if (!local || !cloud || local === cloud) return;
     if (dir === 'to-cloud' && /\.esx$/i.test(String(d.localPath))) {
       if (!iOwn({ owner: d.cloudOwner })) { theirs.push(d); return; }
-      //: The server refuses this too: renaming the cloud project would date
-      //: it later than the newer local work.
-      if (d.staleness === 'local_newer') { localNewer.push(d); return; }
+      //: Refused only where a comparison has already found the newer local
+      //: file differs. Otherwise the server looks, and renames it if the two
+      //: designs turn out to be the same.
+      if (d.staleness === 'local_newer' && typeof compareResultFor === 'function') {
+        const cmp = compareResultFor({
+          cloud: { id: d.cloudId, mtime: d.cloudMtime },
+          local: { path: d.localPath, mtime: d.localMtime },
+          comparison: d.comparison || null });
+        if (cmp && cmp.designDiffers) { localNewer.push(d); return; }
+      }
     }
     ready.push(d);
   });
@@ -4548,8 +4555,8 @@ function _nameCopyRefusals(plan, plain) {
   const n = plan.localNewer.length;
   if (n) {
     parts.push(b(n + (n === 1 ? ' name is' : ' names are') + ' not copied')
-      + ' because the local copy is newer than the cloud one, and renaming the '
-      + 'cloud project would date it later than that work: '
+      + ' because the local copy is newer and holds changes the cloud one does '
+      + 'not, and renaming the cloud project would date it later than that work: '
       + names(plan.localNewer) + '. Use ' + b('Local newer · replace cloud')
       + ' on the row, which sends the file up under its new name (on a pair '
       + 'matched by similar wording, ' + b('Confirm this pair') + ' first).');
@@ -4558,11 +4565,15 @@ function _nameCopyRefusals(plan, plain) {
 }
 
 //: One pair, one direction. A warning from the server is shown, not dropped.
-async function _copyNameToCloud(cloudId, localPath, localName) {
+async function _copyNameToCloud(cloudId, localPath, localName, opId) {
   const r = /\.esx$/i.test(String(localPath || ''))
-    ? await pyApi('copy_name_to_cloud', localPath, cloudId)
+    ? await pyApi('copy_name_to_cloud', localPath, cloudId, opId || '')
     : await pyApi('rename_cloud', 'sites', cloudId, localName);
-  if (r && r.error) throw new Error(r.error);
+  if (r && r.error) {
+    //: A refusal may have recorded what differs, and the row should show it.
+    _scheduleOpRefresh();
+    throw new Error(r.error);
+  }
   if (r && r.warning) toast(r.warning, 'warn');
   return r;
 }
@@ -4620,8 +4631,12 @@ async function bulkCopyNames(dir) {
     return;
   }
   const guessed = plan.ready.filter(d => d.matchType === 'fuzzy').length;
-  let body = '<p class="sub">Only names change. Nothing is uploaded, downloaded or '
-    + 'deleted. The new name is also written inside each .esx file.</p>'
+  let body = '<p class="sub">'
+    + (up ? 'Only names change; nothing is uploaded or deleted. Where needed, the '
+            + 'cloud copy is fetched and checked against your file, so a pair with '
+            + 'the same design ends in step.'
+          : 'Only names change. Nothing is uploaded, downloaded or deleted.')
+    + ' The new name is also written inside each .esx file.</p>'
     + '<p class="sync-plan-lead"><label class="sync-plan-all">'
     + '<input type="checkbox" id="nameAll" data-action-change="call" '
     + 'data-fn="_namePickAll" data-arg-checked="1"> All '
@@ -4659,10 +4674,11 @@ async function bulkCopyNames(dir) {
   const queue = (d) => opEnqueue({
     title: up ? `Renaming cloud "${d.cloudName}" to "${d.localName}"`
               : `Renaming local "${d.localName}" to "${d.cloudName}"`,
-    type: 'rename', pollBackend: false, undoable: false,
-    run: async () => {
+    type: 'rename', undoable: false,
+    pollBackend: up && /\.esx$/i.test(String(d.localPath)),
+    run: async (opId) => {
       const r = up
-        ? await _copyNameToCloud(d.cloudId, d.localPath, d.localName)
+        ? await _copyNameToCloud(d.cloudId, d.localPath, d.localName, opId)
         : await _copyNameToLocal(d.localPath, d.cloudName);
       _scheduleOpRefresh();
       return r;
@@ -4996,17 +5012,17 @@ function rowDetailHtml(r, stripe) {
     if (notMine) {
       acts.push(rdUnavailable('arrowL', 'Local → Cloud',
         notMine + ' Rename your local file instead, or ask the owner.', 'cloud'));
-    } else if (stale !== 'local_newer') {
+    } else if (!(stale === 'local_newer' && cmp && cmp.designDiffers)) {
       acts.push(rdAction('arrowL', 'Local → Cloud',
         'syncRow', ['to-cloud', c.id, l.name, np(l.path), kind],
-        { writes: 'cloud', title: 'Rename the cloud project so it matches your local file.' }));
+        { writes: 'cloud', title: 'Rename the cloud project so it matches your local file. Where the two designs are the same, the pair ends in step with nothing else to do.' }));
     } else if (PUSHABLE_MATCH_TYPES.has(r.matchType)) {
       //: A guessed pair says this through the staleness control below, which
       //: draws its own unavailable Local → Cloud beside Confirm this pair.
       acts.push(rdUnavailable('arrowL', 'Local → Cloud',
-        'Your local copy is newer. Renaming the cloud project would date it '
-        + 'later than your work. Local newer · replace cloud sends your file '
-        + 'up under its new name.', 'cloud'));
+        'Your local copy is newer and holds changes the cloud one does not. '
+        + 'Renaming the cloud project would date it later than your work. Local '
+        + 'newer · replace cloud sends your file up under its new name.', 'cloud'));
     }
     acts.push(rdAction('notEqual', 'Not a match',
       'markNotMatch', [c.id, np(l.path), c.name, l.name],
@@ -9564,11 +9580,12 @@ async function bulkSync(dir) {
       : `Renaming cloud to "${d.localName}"`;
     opEnqueue({
       title: label,
-      type: 'rename', pollBackend: false, undoable: false,
-      run: async () => {
+      type: 'rename', undoable: false,
+      pollBackend: dir === 'to-cloud' && /\.esx$/i.test(String(d.localPath)),
+      run: async (opId) => {
         const r = (dir === 'to-local')
           ? await _copyNameToLocal(d.localPath, d.cloudName)
-          : await _copyNameToCloud(d.cloudId, d.localPath, d.localName);
+          : await _copyNameToCloud(d.cloudId, d.localPath, d.localName, opId);
         _scheduleOpRefresh();
         return r;
       },
@@ -10407,17 +10424,27 @@ async function syncRow(dir, cloudId, name, localPath, kind) {
   const label = dir === 'to-local'
     ? `Renaming local to "${name}"`
     : `Renaming cloud to "${name}"`;
-  opEnqueue({
+  //: A file going up may be checked against the cloud copy first, which takes
+  //: long enough that the row has to say it is working.
+  const checked = dir === 'to-cloud' && /\.esx$/i.test(String(localPath || ''));
+  const busy = 'Renaming the cloud project to match your file…';
+  if (checked) _setRowBusy(cloudId, localPath, busy);
+  const op = opEnqueue({
     title: label,
-    type: 'rename', pollBackend: false, undoable: false,
-    run: async () => {
+    type: 'rename', pollBackend: checked, undoable: false,
+    busyRow: checked ? { cloudId, localPath, label: busy } : undefined,
+    run: async (opId) => {
       const r = (dir === 'to-local')
         ? await _copyNameToLocal(localPath, name)
-        : await _copyNameToCloud(cloudId, localPath, name);
+        : await _copyNameToCloud(cloudId, localPath, name, opId);
       _scheduleOpRefresh();
       return r;
     },
   });
+  if (checked) {
+    const done = () => _setRowBusy(cloudId, localPath, null);
+    op.promise.then(done, done);
+  }
 }
 
 function startRename(side, idOrPath, name, kind) {

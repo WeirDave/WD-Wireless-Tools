@@ -1802,7 +1802,7 @@ CLOUD_ACTIONS = {
     # Gives a cloud project its local file's name. The name is not taken from
     # the page: it is read from the file on disk.
     "copy_name_to_cloud": lambda d: cm.copy_name_to_cloud(
-        d["path"], d.get("cloudId")),
+        d["path"], d.get("cloudId"), _progress_setter(d.get("opId"))),
     "delete_cloud": lambda d: cm.delete_cloud(d["kind"], d["id"]),
     "create_site": lambda d: cm.create_site(d["name"]),
     # Upload a local .esx over an existing cloud project: upload, verify, then

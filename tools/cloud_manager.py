@@ -4710,25 +4710,33 @@ class CloudManager:
         return next((p for p in self.api.get_projects()
                      if str(p.get("id")) == project_id), None)
 
-    def copy_name_to_cloud(self, local_path, cloud_project_id):
+    def copy_name_to_cloud(self, local_path, cloud_project_id,
+                           progress_cb=None):
         """Give a cloud project the name its local .esx carries on disk - the
         way to carry a rename made in Explorer or Finder up to the cloud.
 
-        The name is also written inside the file, so all three agree.
+        **One action has to finish the job.** The name is written inside the
+        file, the file takes the cloud's new date, and what was found is
+        recorded, so the row asks for nothing afterwards.
 
-        **Ekahau moves a project's modified date when it is renamed**, and that
-        date is how this tool reads which copy is newer. A rename must not
-        change that answer, so what the pair was beforehand decides:
+        Ekahau moves a project's modified date when it is renamed, and that
+        date is how this tool reads which copy is newer. So the local file may
+        take the new date only where nothing can be hidden by it: the pair was
+        already in step, or the cloud copy is fetched and its design proves to
+        be the same as the file's. A pair in step that also shares Ekahau's id
+        needs no download; any other is compared, because without that its row
+        goes on asking.
 
-        * in step - the local file takes the cloud's new date, and the pair
-          stays in step;
-        * cloud newer - the dates are left alone, and it still reads so;
+        Where the designs differ the rename is not the whole answer:
+
+        * cloud newer - renamed, the date is left alone, and the difference is
+          recorded for the row to show;
         * local newer - refused. The rename would date the cloud copy later
           than the local work, and the row would then offer to download the
           older design over it. Replacing the cloud copy sends the file up
           under its new name.
 
-        All three are read here, from both sides, never taken from the page.
+        All of it is read here, from both sides, never taken from the page.
         """
         if not self._ensure():
             return {"error": "Not connected"}
@@ -4748,8 +4756,10 @@ class CloudManager:
         #: The same window `build_matches` calls in step.
         tolerance = 60
         cloud_m = _parse_cloud_mtime(before)
+        seen_at_start = _fingerprint(src)
         fs_m = int(src.stat().st_mtime)
-        local_m = _esx_meta(src, fs_m).get("internalMtime") or fs_m
+        meta = _esx_meta(src, fs_m)
+        local_m = meta.get("internalMtime") or fs_m
         size_before = _esx_size(src)
         pairs = sync_state.load()
         entry = pairs.get(pid)
@@ -4762,7 +4772,7 @@ class CloudManager:
             or verdict == sync_state.LOCAL_CHANGED)
         in_step = (bool(cloud_m) and abs(cloud_m - local_m) <= tolerance
                    and not local_ahead and verdict != sync_state.BOTH_CHANGED)
-        comparison = sync_state.comparison_for(
+        stored = sync_state.comparison_for(
             pairs, pid, str(src), cloud_m, local_m, size_before)
 
         old_name = (before.get("name") or before.get("title") or "").strip()
@@ -4771,38 +4781,66 @@ class CloudManager:
             if out.get("error"):
                 return out
             return {"ok": True, "unchanged": True, "name": new_name}
-        if local_ahead:
+
+        found = None
+        if not in_step or (meta.get("projectId") or "") != pid.strip().lower():
+            found = self._compare_with_download(src, pid, progress_cb)
+            #: The download takes long enough for a save from Ekahau to land.
+            if _fingerprint(src) != seen_at_start:
+                return {"error": "The local file was saved while the cloud copy "
+                                 "was downloading, so nothing was renamed. Try "
+                                 "again."}
+        #: Surveys short of samples are not proof, however alike they look.
+        same = bool(found) and not found.get("designDiffers") \
+            and not found.get("surveyDataIncomplete")
+
+        if local_ahead and not same:
+            if found is None:
+                why = ("the cloud copy could not be fetched to see whether "
+                       "anything else differs")
+            else:
+                why = "it holds changes the cloud copy does not"
+                try:
+                    sync_state.record_comparison(
+                        pid, str(src), cloud_m, local_m, found,
+                        local_size=size_before)
+                except Exception as e:
+                    applog.note_failure("recording a comparison", e)
             return {"error": "Not renamed: the local copy of \"%s\" is newer "
-                             "than the cloud copy. Renaming the cloud project "
-                             "would date it later than that work. Use Local "
-                             "newer · replace cloud on the row, which sends "
-                             "the file up under its new name." % new_name}
+                             "than the cloud copy, and %s. Use Local newer · "
+                             "replace cloud on the row, which sends the file up "
+                             "under its new name." % (new_name, why)}
 
         try:
             self.api.rename_project(pid, new_name)
         except Exception as e:
             return self._api_error(e)
 
-        #: The date to take is the one the listing shows beside the new name.
+        #: May the local file take the cloud's new date?
+        align = same or in_step
+        #: The date is the one the listing shows beside the new name.
         iso, new_cloud_m, warning = "", 0, ""
-        if in_step:
-            for wait in self._LISTING_BACKOFF_S:
-                if wait:
-                    time.sleep(wait)
-                try:
-                    after = self._cloud_project_record(pid)
-                except Exception as e:
-                    applog.note_failure("reading the renamed project", e)
-                    continue
-                if after and (after.get("name") or "").strip() == new_name:
-                    iso = ((after.get("history") or {})
-                           .get("modifiedAt") or "").strip()
-                    new_cloud_m = _parse_cloud_mtime(after)
-                    break
-            if not iso:
-                warning = ("\"%s\" was renamed in the cloud, but its new date "
-                           "could not be read, so the row may show the cloud "
-                           "copy as newer. Only the name changed." % new_name)
+        for wait in self._LISTING_BACKOFF_S:
+            if wait:
+                time.sleep(wait)
+            try:
+                after = self._cloud_project_record(pid)
+            except Exception as e:
+                applog.note_failure("reading the renamed project", e)
+                continue
+            if after and (after.get("name") or "").strip() == new_name:
+                iso = ((after.get("history") or {})
+                       .get("modifiedAt") or "").strip()
+                new_cloud_m = _parse_cloud_mtime(after)
+                break
+        if align and not iso:
+            warning = ("\"%s\" was renamed in the cloud, but its new date could "
+                       "not be read, so the row may show the cloud copy as "
+                       "newer. Only the name changed." % new_name)
+        elif not align and found is None:
+            warning = ("\"%s\" was renamed in the cloud. The cloud copy could "
+                       "not be fetched to see whether the two match, so the row "
+                       "still shows it as newer." % new_name)
 
         def _align(proj, doc):
             changed = False
@@ -4810,7 +4848,7 @@ class CloudManager:
                 if (key == "name" or key in proj) and proj.get(key) != new_name:
                     proj[key] = new_name
                     changed = True
-            if iso:
+            if align and iso:
                 history = proj.get("history")
                 if not isinstance(history, dict):
                     history = proj["history"] = {}
@@ -4825,31 +4863,73 @@ class CloudManager:
                     "The cloud project is now \"%s\", but the local file could "
                     "not be updated: %s" % (new_name, out["error"])}
 
-        if not iso:
-            self._note_name_write(src, size_before)
-        else:
+        if align and iso:
+            local_after = new_cloud_m
             try:
                 os.utime(src, (new_cloud_m, new_cloud_m))
             except OSError as e:
                 applog.note_failure("setting the renamed file's date", e)
+        else:
+            local_after = local_m
+            self._note_name_write(src, size_before)
+
+        if iso:
             try:
                 size = _esx_size(src)
-                #: Only a pair already recorded as the same is recorded so
-                #: again. A rename proves nothing about any other.
-                if verdict == sync_state.IN_SYNC:
-                    sync_state.record(pid, str(src), new_cloud_m, new_cloud_m,
+                #: Recorded as the same only where that was proved, or was
+                #: already on record. A rename proves nothing by itself.
+                if align and (same or verdict == sync_state.IN_SYNC):
+                    sync_state.record(pid, str(src), new_cloud_m, local_after,
                                       direction="rename", local_size=size)
-                #: A difference found by comparing is still there afterwards.
-                if comparison and comparison.get("designDiffers"):
+                keep = None
+                if same:
+                    #: Anything outside `project.json` that differs is
+                    #: bookkeeping, and is not called an exact match.
+                    exact = all(d.get("member") == "project.json"
+                                for d in found.get("differences") or [])
+                    keep = {"identical": exact, "designDiffers": False,
+                            "renamedOnly": False, "nameState": "same",
+                            "summary": "Identical - the cloud copy matches your "
+                                       "local file." if exact else
+                                       "Same design - the names now match."}
+                elif found and found.get("designDiffers"):
+                    keep = dict(found, renamedOnly=False, nameState="same")
+                elif align and stored and stored.get("designDiffers"):
+                    #: A difference found earlier is still there afterwards.
+                    keep = stored
+                if keep:
                     sync_state.record_comparison(
-                        pid, str(src), new_cloud_m, new_cloud_m, comparison,
+                        pid, str(src), new_cloud_m, local_after, keep,
                         local_size=size)
             except Exception as e:
                 applog.note_failure("recording the renamed pair", e)
 
+        if progress_cb:
+            progress_cb(stage="done", current=100, total=100, message="Done.")
         result = {"ok": True, "name": new_name, "previousName": old_name}
         if warning:
             result["warning"] = warning
+        return result
+
+    def _compare_with_download(self, src, project_id, progress_cb=None):
+        """How the cloud copy differs from the file, or None where that could
+        not be found out. Writes nothing."""
+        from tools import esx_compare
+        if progress_cb:
+            progress_cb(stage="download", current=5, total=100,
+                        message="Checking the cloud copy against your file…")
+        try:
+            got = self.api.download_project(
+                project_id, progress_cb=_remap_progress(progress_cb, 5, 85))
+            if got.get("error"):
+                raise ValueError(got["error"])
+            result = esx_compare.compare_esx(src.read_bytes(), got["esx"],
+                                             local_file_stem=src.stem)
+            if result.get("error"):
+                raise ValueError(result["error"])
+        except Exception as e:
+            applog.note_failure("comparing before a rename", e)
+            return None
         return result
 
     def _local_esx(self, local_path):
