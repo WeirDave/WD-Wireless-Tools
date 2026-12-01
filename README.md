@@ -243,7 +243,7 @@ python server.py
 The startup banner identifies the installed suite version:
 
 ```text
-WIRELESS TOOLS  v2.250.6
+WIRELESS TOOLS  v2.250.7
 A suite of Ekahau workflow tools.
 
 Open http://localhost:8675/ in your browser to get started.

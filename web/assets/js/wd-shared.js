@@ -1054,6 +1054,26 @@
     try { localStorage.setItem(WD_UPDATE_CACHE_KEY, JSON.stringify(v)); } catch (e) {}
   }
 
+  /* About shows the installed version beside the update card, which names it
+     too. Both come from versions.json, so whatever has just read or changed
+     that file writes this line as well: the window is built once per page, and
+     an update or a pull can happen under a page that stays open. */
+  function _showInstalledVersion(v) {
+    var el = document.getElementById('wdAboutInstalled');
+    if (el && v) el.textContent = 'v' + v;
+  }
+
+  function _readInstalledVersion() {
+    var url = _scriptSrc ? _scriptSrc.replace(/js\/wd-shared\.js.*$/, 'versions.json') : '/assets/versions.json';
+    return fetch(url, { cache: 'no-store' })
+      .then(function (r) { return r.ok ? r.json() : null; })
+      .then(function (versions) {
+        var v = versions && versions.suite ? versions.suite : null;
+        _showInstalledVersion(v);
+        return v;
+      });
+  }
+
   function _cmpVer(a, b) {
     var ap = String(a || '').replace(/^v/i, '').split('.').map(function (n) { return parseInt(n, 10) || 0; });
     var bp = String(b || '').replace(/^v/i, '').split('.').map(function (n) { return parseInt(n, 10) || 0; });
@@ -1083,7 +1103,7 @@
             '<div class="wd-about-heroText">' +
               '<div class="wd-about-name">WD Wireless Tools</div>' +
               '<div class="wd-about-tagline">A suite of Ekahau workflow tools.</div>' +
-              '<div class="wd-about-version">Installed: <b data-ver="suite">v&hellip;</b>' +
+              '<div class="wd-about-version">Installed: <b data-ver="suite" id="wdAboutInstalled">v&hellip;</b>' +
                 '<span class="wd-about-tracking" id="wdAboutTracking"></span></div>' +
             '</div>' +
           '</div>' +
@@ -1730,6 +1750,8 @@
     function renderDone(res, mode) {
       try { localStorage.removeItem(WD_UPDATE_CACHE_KEY); } catch (e) {}
       _removeUpdatePill();
+      /* The files are replaced from here on, before any restart or reload. */
+      _showInstalledVersion(res.newVersion);
 
       if (mode === 'convert') {
         render({ cls: 'is-done', body:
@@ -1926,17 +1948,16 @@
       var rlCached = _readUpdateCache();
       if (rlCached && rlCached.error && rlCached.kind === 'ratelimit' &&
           rlCached.resetAt && Date.now() < rlCached.resetAt) {
+        _readInstalledVersion().catch(function () {});
         _renderUpdateError(rlCached);
         return Promise.resolve(rlCached);
       }
     }
     _setUpdateBusy(true);
-    var versionsUrl = _scriptSrc ? _scriptSrc.replace(/js\/wd-shared\.js.*$/, 'versions.json') : '/assets/versions.json';
     var localVersion = null;
-    return fetch(versionsUrl, { cache: 'no-store' })
-      .then(function (r) { return r.ok ? r.json() : null; })
-      .then(function (versions) {
-        localVersion = versions && versions.suite ? versions.suite : null;
+    return _readInstalledVersion()
+      .then(function (version) {
+        localVersion = version;
         // Ask our own server, not api.github.com directly. The browser used to
         // make this call itself, with no timeout on it, so on a network that
         // blocks api.github.com - which a corporate one routinely does while
