@@ -31,8 +31,8 @@ the split is the same shape the updater uses - see "Porting the updater to the
 other apps".
 
 * **`wd-dev.js` is the portable half.** The only app-specific things in it are
-  `LS_DEV` / `LS_POS` (`wd_dev`, `wd_dev_toolbar_pos`) and `DEV_PW_HASH` -
-  and the hash is the one thing that should *not* change, since he wants one
+  `LS_DEV` / `LS_POS` (`wd_dev`, `wd_dev_toolbar_pos`) and `DEV_PW_KDF` -
+  which is the one thing that should *not* change, since he wants one
   dev password across products.
 * **`wd-dev-actions.js` is entirely this app's**, 37 references to its
   endpoints. That is the file a new project replaces wholesale.

@@ -955,7 +955,7 @@ Y, so I propose Z" - do not silently improve on it.
 
 **The method:**
 
-* **Gate**: `localStorage['wd_dev'] === '1'`, set by a SHA-256 password modal.
+* **Gate**: `localStorage['wd_dev'] === '1'`, set by a password modal.
   A wrong password closes the modal silently. `?dev=1` is the other route in;
   **no key chord**, ever.
 * **Entry**: a Dev Tools item under **Advanced** in every menu, visible while
@@ -973,9 +973,11 @@ Y, so I propose Z" - do not silently improve on it.
 * **Adding an action**: one button in `Dev.toolbarInnerHtml`, one handler in
   `wd-dev-actions.js`.
 
-**The password is the same hash WaxFrame Professional uses**, at his request.
-The plaintext is in neither repository; `tests/test_dev_password_hash.py`
-checks the hashes match and scans for anything password-shaped. The flag is
+**The password is the same as WaxFrame Professional's**, at his request, stored
+the same way: `DEV_PW_KDF`, salted PBKDF2, copied from WaxFrame's `app.js`
+into `wd-dev.js`, which `server.py` reads. The plaintext is in neither
+repository; `tests/test_dev_password_hash.py` checks the two match and scans
+for anything password-shaped. The flag is
 obfuscation, not security. **The two housekeeping actions that write are gated
 by the server**: every run starts locked and `/api/dev/unlock` checks the
 password with `hmac.compare_digest`. The survey is a read and is deliberately

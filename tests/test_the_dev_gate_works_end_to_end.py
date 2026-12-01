@@ -65,7 +65,10 @@ BROWSERS = _browsers.triple()
 
 #: Invented here, and the copied tree's gate is pointed at its digest.
 PASSPHRASE = "a-string-this-test-invented"
-DIGEST = hashlib.sha256(PASSPHRASE.encode("utf-8")).hexdigest()
+SALT = b"invented-salt-16"
+ITERATIONS = 1000
+DIGEST = hashlib.pbkdf2_hmac("sha256", PASSPHRASE.encode("utf-8"), SALT,
+                             ITERATIONS, 32).hex()
 
 #: Deliberately not 8675, which is his own running instance, and not a
 #: number another test file reaches for.
@@ -133,10 +136,12 @@ class DevGateEndToEnd(unittest.TestCase):
         # in neither the repository nor this test.
         devjs = run / "web" / "assets" / "js" / "wd-dev.js"
         text = devjs.read_text(encoding="utf-8")
-        start = text.index("DEV_PW_HASH =")
+        start = text.index("DEV_PW_KDF = {")
         end = text.index(";", start)
         devjs.write_text(
-            text[:start] + "DEV_PW_HASH =\n    '%s'" % DIGEST + text[end:],
+            text[:start]
+            + "DEV_PW_KDF = { salt: '%s', iterations: %d, hash: '%s' }"
+            % (SALT.hex(), ITERATIONS, DIGEST) + text[end:],
             encoding="utf-8")
 
         # `main()` spawns a browser window unconditionally and nobody closes

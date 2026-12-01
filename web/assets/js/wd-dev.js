@@ -10,9 +10,9 @@
 
    The method, and where each part came from
    ----------------------------------------
-   * The gate is `localStorage['wd_dev'] === '1'`, set by a SHA-256
-     password modal - `waxframe_dev` and `DEV_PW_HASH` in app.js. A
-     wrong password closes the modal and says nothing, exactly as
+   * The gate is `localStorage['wd_dev'] === '1'`, set by a password
+     modal - `waxframe_dev` and `DEV_PW_KDF` in app.js. A wrong
+     password closes the modal and says nothing, exactly as
      WaxFrame's does.
    * The modal is opened from a nav item under an **Advanced**
      heading, and a second nav item - hidden until dev mode is on -
@@ -62,13 +62,13 @@
   var LS_DEV = 'wd_dev';
   var LS_POS = 'wd_dev_toolbar_pos';
 
-  /* **The same hash WaxFrame Professional uses**, copied across at his
+  /* **The same stored value WaxFrame Professional uses**, copied across at his
      request: one dev password to remember across both products, and the same
      muscle memory in each. An earlier build here generated its own, on the
      reasoning that a password should not be shared between two things - he
      overruled that, and it is his password and his two products.
 
-     Only the hash moves. The plaintext is not in this repository, not in the
+     Only the derived value moves. The plaintext is not in this repository, not in the
      tests, and not in any commit message.
 
      **Both repositories are public**, so this value now appears in two public
@@ -79,18 +79,25 @@
      surface on a localhost-bound server, and nothing more. Anyone with a
      browser console can set the flag directly.
 
-     To change it, in both products: hash a new value and replace the constant
-     here and in WaxFrame's `app.js`. */
-  var DEV_PW_HASH =
-    'c930f4bedafc8f8dc0fc0b00f85851668dd60cc56c39ae8e1b09f5b2ea1e1902';
+     It is salted and deliberately slow (PBKDF2-HMAC-SHA256), because this file
+     is public and a bare SHA-256 can be guessed against billions of times a
+     second. `server.py` reads these three values from here.
+
+     To change it: make a new one with WaxFrame's
+     `tools/make-dev-password-hash.mjs` and copy all three into both. */
+  var DEV_PW_KDF = {
+    salt: '2393f2025c24047770f4f101e3054300',
+    iterations: 600000,
+    hash: 'b200b60d991c8f4e285cbfd430b0d03b843c3bd23b96cab3f4517fc0ee1197d2'
+  };
 
   /* Exposed so the gate can be exercised without the plaintext. A test stubs
      `_expectedHash` to the hash of a string it chose and drives the real
-     submit path; `_hash` is plain SHA-256 and carries no secret. Neither
+     submit path; `_hash` is the derivation alone and carries no secret. Neither
      weakens anything - the constant above is readable in this file, and the
      flag is settable from any console. */
   Dev._hash = function (s) { return hashString(s); };
-  Dev._expectedHash = function () { return DEV_PW_HASH; };
+  Dev._expectedHash = function () { return DEV_PW_KDF.hash; };
 
   function read(key) {
     try { return localStorage.getItem(key); } catch (e) { return null; }
@@ -107,8 +114,17 @@
      submitDevPassword / exitDevMode, in app.js. */
 
   function hashString(str) {
+    var salt = new Uint8Array(DEV_PW_KDF.salt.match(/../g).map(function (h) {
+      return parseInt(h, 16);
+    }));
     return crypto.subtle
-      .digest('SHA-256', new TextEncoder().encode(str))
+      .importKey('raw', new TextEncoder().encode(str), 'PBKDF2', false,
+                 ['deriveBits'])
+      .then(function (key) {
+        return crypto.subtle.deriveBits(
+          { name: 'PBKDF2', hash: 'SHA-256', salt: salt,
+            iterations: DEV_PW_KDF.iterations }, key, 256);
+      })
       .then(function (buf) {
         return Array.prototype.map
           .call(new Uint8Array(buf),

@@ -52,6 +52,7 @@ ALLOWED_CODE_TOKENS = {
     "SITE1", "SITE2", "SITE3", "SITE4", "SITE5", "SITE7", "SITE9", "SITE42",
     "TEST1", "TEST2", "TEST3", "TEST4", "TEST5",
     "ACME1", "ACME2",
+    "PBKDF2",        # the key derivation function the dev password uses (RFC 8018)
     "FLR1", "FLR2", "FLR3",
     "BLDG01",        # invented, and deliberately generic: it is the building
                      # part of the AP names in the synthetic report-sweep

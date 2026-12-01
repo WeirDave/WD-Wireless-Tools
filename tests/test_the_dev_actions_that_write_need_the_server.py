@@ -28,8 +28,8 @@ and `/api/update` are not behind it and would be theatre if they were; what
 holds for those is that every destructive action re-derives its target
 server-side, which is what `sweep` and `stop_processes` do.
 
-Nothing here knows the password. The hash is read from `wd-dev.js` at call
-time, so these tests point the reader at a digest of a string they invented -
+Nothing here knows the password. The stored value is read from `wd-dev.js` at
+call time, so these tests point the reader at one made from a string they invented -
 the same seam `Dev._expectedHash` gives the browser tests, and for the same
 reason: the plaintext is in neither repository.
 """
@@ -48,7 +48,11 @@ sys.path.insert(0, str(ROOT))
 import server
 
 INVENTED = "a password this test made up"
-INVENTED_HASH = hashlib.sha256(INVENTED.encode("utf-8")).hexdigest()
+#: Few iterations: what is under test is the gate, not how slow the shipped
+#: derivation is, which `test_dev_password_hash.py` holds.
+INVENTED_SALT = b"invented-salt-16"
+INVENTED_HASH = hashlib.pbkdf2_hmac(
+    "sha256", INVENTED.encode("utf-8"), INVENTED_SALT, 1000, 32).hex()
 
 
 class DevGateHarness(unittest.TestCase):
@@ -60,7 +64,8 @@ class DevGateHarness(unittest.TestCase):
         # The reader is patched rather than the file edited: the constant in
         # wd-dev.js is the shipped one and must stay the shipped one.
         self.hash_patch = mock.patch.object(
-            server, "_dev_password_hash", return_value=INVENTED_HASH)
+            server, "_dev_password_kdf",
+            return_value=(INVENTED_SALT, 1000, INVENTED_HASH))
         self.hash_patch.start()
         self.addCleanup(self.hash_patch.stop)
 
@@ -235,7 +240,7 @@ class AnUnreadableHashFailsClosed(DevGateHarness):
 
     def test_no_hash_means_locked(self):
         self.hash_patch.stop()
-        with mock.patch.object(server, "_dev_password_hash", return_value=None):
+        with mock.patch.object(server, "_dev_password_kdf", return_value=None):
             r = self.post("unlock", {"password": INVENTED})
             self.assertFalse(r.get_json()["ok"])
             self.assertFalse(server.dev_is_unlocked())
@@ -252,18 +257,20 @@ class AnUnreadableHashFailsClosed(DevGateHarness):
         """
         self.hash_patch.stop()
         try:
-            found = server._dev_password_hash()
+            found = server._dev_password_kdf()
         finally:
             self.hash_patch.start()
-        self.assertIsNotNone(found, "server.py cannot read DEV_PW_HASH")
-        self.assertRegex(found, r"^[0-9a-f]{64}$")
+        self.assertIsNotNone(found, "server.py cannot read DEV_PW_KDF")
+        salt, _, digest = found
+        self.assertRegex(digest, r"^[0-9a-f]{64}$")
 
         js = (ROOT / "web" / "assets" / "js" / "wd-dev.js").read_text(
             encoding="utf-8")
-        self.assertIn(found, js.lower())
+        self.assertIn(digest, js.lower())
+        self.assertIn(salt.hex(), js.lower())
 
         py = (ROOT / "server.py").read_text(encoding="utf-8")
-        self.assertNotIn(found, py.lower(),
+        self.assertNotIn(digest, py.lower(),
                          "server.py carries its own copy of the hash - it "
                          "must read the one in wd-dev.js instead")
 

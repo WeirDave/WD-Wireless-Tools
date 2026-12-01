@@ -1990,16 +1990,14 @@ _dev_unlocked_until = 0.0
 _dev_failed_attempts = 0
 
 
-def _dev_password_hash():
-    """The expected SHA-256, read out of `web/assets/js/wd-dev.js`.
+def _dev_password_kdf():
+    """`(salt, iterations, hash)`, read out of `web/assets/js/wd-dev.js`.
 
     **One copy, and it stays in the portable file.** `wd-dev.js` is written to
-    be copied to his other products unchanged, and the hash is the one thing
-    in it that deliberately does not change - it is the same password
-    WaxFrame Professional uses, at his request. Keeping a second copy here
-    would be a value that can drift from the one the modal actually checks,
-    and `tests/test_dev_password_hash.py` would not see the drift because it
-    compares this repository's copy with WaxFrame's.
+    be copied to his other products unchanged, and these are the values in it
+    that deliberately do not change - it is the same password WaxFrame
+    Professional uses, at his request. Keeping a second copy here would be a
+    value that can drift from the one the modal actually checks.
 
     Unreadable means locked. A gate that fails open is not a gate.
     """
@@ -2007,8 +2005,13 @@ def _dev_password_hash():
         text = (WEB / "assets" / "js" / "wd-dev.js").read_text(encoding="utf-8")
     except OSError:
         return None
-    found = re.search(r"DEV_PW_HASH\s*=\s*['\"]([0-9a-fA-F]{64})['\"]", text)
-    return found.group(1).lower() if found else None
+    found = re.search(
+        r"DEV_PW_KDF\s*=\s*\{\s*salt:\s*'((?:[0-9a-fA-F]{2})+)',\s*"
+        r"iterations:\s*(\d+),\s*hash:\s*'([0-9a-fA-F]{64})'", text)
+    if not found:
+        return None
+    return (bytes.fromhex(found.group(1)), int(found.group(2)),
+            found.group(3).lower())
 
 
 def dev_is_unlocked():
@@ -2031,12 +2034,14 @@ def _dev_unlock(password):
     """
     global _dev_unlocked_until, _dev_failed_attempts
 
-    expected = _dev_password_hash()
-    if not expected:
+    kdf = _dev_password_kdf()
+    if not kdf:
         return False, ("Dev actions are locked: this install has no readable "
                        "dev password. Reinstall to restore web/assets/js/wd-dev.js.")
 
-    got = hashlib.sha256((password or "").encode("utf-8")).hexdigest()
+    salt, iterations, expected = kdf
+    got = hashlib.pbkdf2_hmac("sha256", str(password or "").encode("utf-8"),
+                              salt, iterations, 32).hex()
     if not hmac.compare_digest(got, expected):
         with _dev_lock:
             _dev_failed_attempts += 1
