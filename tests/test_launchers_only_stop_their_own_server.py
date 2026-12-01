@@ -56,11 +56,15 @@ class TheBatchLauncherTests(unittest.TestCase):
         tools.mkdir()
         (tools / "__init__.py").write_text("", encoding="utf-8")
         # Exit 1 means "stay in this window".
-        (tools / "terminal_tab.py").write_text("import sys\nsys.exit(1)\n",
-                                               encoding="utf-8")
+        (tools / "terminal_tab.py").write_text(
+            "import os, sys\n"
+            "open(os.environ['FAKE_LOG'], 'a').write('terminal_tab\\n')\n"
+            "sys.exit(1)\n", encoding="utf-8")
         # Exit 0 means every dependency is current.
-        (tools / "deps.py").write_text("import sys\nsys.exit(0)\n",
-                                       encoding="utf-8")
+        (tools / "deps.py").write_text(
+            "import os, sys\n"
+            "open(os.environ['FAKE_LOG'], 'a').write('deps\\n')\n"
+            "sys.exit(0)\n", encoding="utf-8")
         # What tools/relaunch.py would have answered: 1 is "nothing to attach
         # to", which is what every test below that is not about attaching needs.
         (tools / "relaunch.py").write_text(
@@ -68,9 +72,21 @@ class TheBatchLauncherTests(unittest.TestCase):
             "open(os.environ['FAKE_LOG'], 'a').write('relaunch ' + ' '.join(sys.argv[1:]) + '\\n')\n"
             "sys.exit(int(os.environ.get('FAKE_RELAUNCH_RC', '1')))\n",
             encoding="utf-8")
+        # Asks to be restarted FAKE_RESTARTS times, then exits with
+        # FAKE_SERVER_RC. FAKE_NEW_LAUNCHER is what an update does: the file
+        # is replaced while the old copy of it is still running.
         (self.tmp / "server.py").write_text(
-            "import os, sys\n"
-            "open(os.environ['FAKE_LOG'], 'a').write('python server.py\\n')\n"
+            "import os, shutil, sys\n"
+            "log = os.environ['FAKE_LOG']\n"
+            "open(log, 'a').write('python server.py\\n')\n"
+            "open(log, 'a').write('in-place=%s\\n'\n"
+            "                     % os.environ.get('WD_RESTART_IN_PLACE'))\n"
+            "n = open(log).read().count('python server.py')\n"
+            "if n <= int(os.environ['FAKE_RESTARTS']):\n"
+            "    new = os.environ.get('FAKE_NEW_LAUNCHER')\n"
+            "    if new:\n"
+            "        shutil.copyfile(new, os.environ['FAKE_LAUNCHER'])\n"
+            "    sys.exit(75)\n"
             "sys.exit(int(os.environ['FAKE_SERVER_RC']))\n", encoding="utf-8")
         # Two listeners: this app's usual port and another one.
         (self.tmp / "netstat.bat").write_bytes((
@@ -85,18 +101,24 @@ class TheBatchLauncherTests(unittest.TestCase):
              str(src)], capture_output=True, text=True, timeout=120)
         self.assertEqual(0, built.returncode, built.stdout + built.stderr)
 
-    def _run(self, port=None, server_rc=75, relaunch_rc=1):
+    def _run(self, port=None, server_rc=0, relaunch_rc=1, restarts=0,
+             new_launcher=None, timeout=90):
         env = dict(os.environ)
-        env.pop("PORT", None)
+        for name in ("PORT", "WD_RESTART_IN_PLACE", "FAKE_NEW_LAUNCHER"):
+            env.pop(name, None)
         if port:
             env["PORT"] = str(port)
+        if new_launcher:
+            env["FAKE_NEW_LAUNCHER"] = str(new_launcher)
         env.update(FAKE_LOG=str(self.log), FAKE_SERVER_RC=str(server_rc),
                    FAKE_RELAUNCH_RC=str(relaunch_rc),
+                   FAKE_RESTARTS=str(restarts),
+                   FAKE_LAUNCHER=str(self.tmp / BAT.name),
                    PATH=str(self.tmp) + os.pathsep + env.get("PATH", ""))
         r = subprocess.run(["cmd", "/c", str(self.tmp / BAT.name)], env=env,
                            cwd=str(self.tmp), stdin=subprocess.DEVNULL,
                            capture_output=True, text=True, encoding="utf-8",
-                           errors="replace", timeout=90)
+                           errors="replace", timeout=timeout)
         lines = (self.log.read_text(encoding="utf-8", errors="replace")
                  .splitlines() if self.log.exists() else [])
         return r, lines
@@ -127,12 +149,69 @@ class TheBatchLauncherTests(unittest.TestCase):
         self.assertTrue(started and stopped, lines)
         self.assertGreater(started[0], stopped[0])
 
-    def test_a_restart_exit_closes_the_window_without_a_pause(self):
-        # 75 is "restarted: a new tab is already running". A `pause` here would
-        # time the subprocess out, because nothing is there to press a key.
-        r, _ = self._run(server_rc=75)
-        self.assertEqual(0, r.returncode)
+    @staticmethod
+    def _count(lines, wanted):
+        return [l.strip() for l in lines].count(wanted)
+
+    def test_a_restart_starts_the_server_again_in_the_same_window(self):
+        # One cmd.exe, the one this test started, from first server to last.
+        r, lines = self._run(restarts=1)
+        self.assertEqual(0, r.returncode, r.stdout + r.stderr)
+        self.assertEqual(2, self._count(lines, "python server.py"), lines)
+        # The second run asks for no tab and asks no running copy anything;
+        # it does check the packages, since an update may have raised a floor.
+        self.assertEqual(1, self._count(lines, "terminal_tab"), lines)
+        self.assertEqual(1, self._count(lines, "relaunch 8675"), lines)
+        self.assertEqual(2, self._count(lines, "deps"), lines)
+        # The first run says nothing and waits for no key.
+        self.assertEqual(1, r.stdout.count("closed normally"), r.stdout)
+        self.assertEqual("", r.stderr.strip())
+
+    def test_the_server_is_told_the_launcher_will_restart_it(self):
+        _, lines = self._run(restarts=1)
+        self.assertEqual(2, self._count(lines, "in-place=1"), lines)
+
+    def test_a_restart_runs_the_launcher_an_update_put_there(self):
+        updated = self.tmp / "updated.bat"
+        text = BAT.read_bytes().replace(b"\r\n", b"\n")
+        # Lines added near the top move everything after them, so the running
+        # cmd's place in the old file means nothing in this one.
+        for anchor in (b"@echo off\n", b"\n:launcher_ready\n"):
+            self.assertEqual(1, text.count(anchor), anchor)
+        text = text.replace(b"@echo off\n", b"@echo off\n" + b"REM moved\n" * 40)
+        updated.write_bytes(text.replace(
+            b"\n:launcher_ready\n",
+            b"\n:launcher_ready\necho THE-UPDATED-LAUNCHER\n"
+        ).replace(b"\n", b"\r\n"))
+        r, lines = self._run(restarts=1, new_launcher=updated)
+        self.assertEqual(0, r.returncode, r.stdout + r.stderr)
+        self.assertEqual(1, r.stdout.count("THE-UPDATED-LAUNCHER"), r.stdout)
+        self.assertEqual(2, self._count(lines, "python server.py"), lines)
+        self.assertEqual(1, r.stdout.count("closed normally"), r.stdout)
+        self.assertEqual("", r.stderr.strip())
+
+    def test_a_window_can_be_restarted_many_times(self):
+        # A restart that runs one batch inside the last is refused a 33rd
+        # `setlocal` and later overflows cmd's stack.
+        r, lines = self._run(restarts=40, timeout=300)
+        self.assertEqual(0, r.returncode, r.stdout + r.stderr)
+        self.assertEqual(41, self._count(lines, "python server.py"), r.stderr)
+        self.assertEqual(1, r.stdout.count("closed normally"), r.stdout)
+        self.assertEqual("", r.stderr.strip())
+
+    def test_a_server_that_fails_after_a_restart_says_so_once(self):
+        r, lines = self._run(restarts=1, server_rc=1)
+        self.assertEqual(2, self._count(lines, "python server.py"), lines)
+        self.assertEqual(1, r.stdout.count("could not start"), r.stdout)
         self.assertNotIn("closed normally", r.stdout)
+
+    def test_only_the_restart_code_starts_it_again(self):
+        for code in (0, 1, 74, 76):
+            with self.subTest(code=code):
+                self.log.unlink(missing_ok=True)
+                _, lines = self._run(server_rc=code)
+                self.assertEqual(1, self._count(lines, "python server.py"),
+                                 lines)
 
     def test_a_running_current_server_is_attached_to_not_stopped(self):
         r, lines = self._run(relaunch_rc=0)
@@ -175,7 +254,13 @@ class TheCommandLauncherTests(unittest.TestCase):
         script.write_bytes(COMMAND.read_bytes().replace(b"\r\n", b"\n"))
         (self.tmp / "python3").write_text(
             '#!/bin/sh\necho "python3 $*" >> "$FAKE_LOG"\n'
-            'case "$*" in *tools.relaunch*) exit "${FAKE_RELAUNCH_RC:-1}";; esac\n'
+            'case "$*" in\n'
+            '  *tools.relaunch*) exit "${FAKE_RELAUNCH_RC:-1}" ;;\n'
+            '  server.py)\n'
+            '    echo "in-place=$WD_RESTART_IN_PLACE" >> "$FAKE_LOG"\n'
+            '    n=$(grep -c "^python3 server.py$" "$FAKE_LOG")\n'
+            '    [ "$n" -le "${FAKE_RESTARTS:-0}" ] && exit 75 ;;\n'
+            'esac\n'
             'exit 0\n',
             encoding="utf-8", newline="\n")
         (self.tmp / "lsof").write_text(
@@ -196,13 +281,15 @@ class TheCommandLauncherTests(unittest.TestCase):
             'sleep() { :; }\n', encoding="utf-8", newline="\n")
         self.script = script
 
-    def _run(self, port=None, relaunch_rc=1):
+    def _run(self, port=None, relaunch_rc=1, restarts=0):
         env = dict(os.environ)
         env.pop("PORT", None)
+        env.pop("WD_RESTART_IN_PLACE", None)
         if port:
             env["PORT"] = str(port)
         env.update(FAKE_LOG=str(self.log), BASH_ENV=str(self.tmp / "env.sh"),
                    FAKE_RELAUNCH_RC=str(relaunch_rc),
+                   FAKE_RESTARTS=str(restarts),
                    PATH=str(self.tmp) + os.pathsep + env.get("PATH", ""))
         r = subprocess.run([shutil.which("bash"), str(self.script)], env=env,
                            cwd=str(self.tmp), stdin=subprocess.DEVNULL,
@@ -236,6 +323,16 @@ class TheCommandLauncherTests(unittest.TestCase):
         # so the only python3 call is the question to the running server.
         self.assertEqual([], [l for l in lines if l.startswith("python3")
                               and "tools.relaunch" not in l])
+
+    def test_a_restart_runs_the_launcher_again_in_the_same_shell(self):
+        r, lines = self._run(restarts=2)
+        self.assertEqual(0, r.returncode, r.stdout + r.stderr)
+        self.assertEqual(3, lines.count("python3 server.py"), lines)
+        self.assertEqual(3, lines.count("in-place=1"), lines)
+        # The running copy is asked about once, by the first run only.
+        self.assertEqual(1, len([l for l in lines if "tools.relaunch" in l]),
+                         lines)
+        self.assertEqual(1, r.stdout.count("has closed"), r.stdout)
 
     def test_it_asks_about_the_port_the_app_will_use(self):
         _, lines = self._run(port=9123)

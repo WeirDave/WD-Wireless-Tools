@@ -1,5 +1,9 @@
 @echo off
 title WD Wireless Tools
+REM A launcher run from an open Command Prompt must not leave its variables
+REM behind there: a server started by hand afterwards would believe a launcher
+REM is waiting to restart it.
+setlocal
 cd /d "%~dp0"
 
 REM ---- Check for Python -------------------------------------------------------
@@ -109,6 +113,8 @@ REM a stale offset in the new file and run half a command.
 REM PORT is set before the block because %PORT% is expanded when the block is
 REM read, not when it runs.
 if not defined PORT set "PORT=8675"
+REM Tells the server that a restart is this launcher's job: it only has to exit.
+set "WD_RESTART_IN_PLACE=1"
 (
 REM ---- Stop a stale WD Wireless Tools on the port this run will use -----------
 REM Only the port the app binds, and only a process that is running server.py.
@@ -119,9 +125,15 @@ for /f "tokens=5" %%p in ('netstat -ano ^| findstr "LISTENING" ^| findstr ":%POR
 REM ---- Launch -----------------------------------------------------------------
 python server.py
 
-REM 75 is "restarted: a new tab is already running". Leaving cleanly closes this
-REM tab; killing the window leaves it open behind a non-zero exit.
-if errorlevel 75 if not errorlevel 76 exit /b 0
+REM 75 is "restart": start again from :launcher_ready, in this window. The goto
+REM leaves this block and finds the label in the file as it is on disk now, so
+REM a restart after an update runs the new launcher. Running the launcher file
+REM from here instead stacks one batch inside the last until cmd runs out of
+REM stack.
+if errorlevel 75 if not errorlevel 76 (
+    cls
+    goto :launcher_ready
+)
 
 if errorlevel 1 (
     echo.

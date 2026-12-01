@@ -343,9 +343,10 @@ class RestartTests(unittest.TestCase):
     class _Exit(Exception):
         pass
 
-    def _restart(self, tab_opened):
+    def _restart(self, tab_opened, *, os_name="nt", environ=None):
+        """`environ` empty is a server no launcher is waiting on."""
         fake_os = SimpleNamespace(
-            name="nt", getppid=lambda: 4321,
+            name=os_name, getppid=lambda: 4321, environ=dict(environ or {}),
             _exit=MagicMock(side_effect=self._Exit))
         popen = MagicMock()
         close = MagicMock()
@@ -357,15 +358,25 @@ class RestartTests(unittest.TestCase):
                 patch.object(self.server.terminal_tab, "restart_in_tab",
                              restart_in_tab):
             with self.assertRaises(self._Exit):
-                self.server._restart_in_new_console()
+                self.server._restart_server()
         return fake_os._exit, popen, close, restart_in_tab
 
-    def test_a_restart_opens_the_new_launcher_as_a_tab_and_exits_cleanly(self):
+    def test_under_a_launcher_a_restart_only_exits_and_opens_nothing(self):
+        """The window is reused: a new tab or console left the old one behind."""
+        for os_name in ("nt", "posix"):
+            with self.subTest(os=os_name):
+                leave, popen, close, restart_in_tab = self._restart(
+                    tab_opened=True, os_name=os_name,
+                    environ={tt.RESTART_IN_PLACE_ENV: "1"})
+                leave.assert_called_once_with(tt.RESTART_EXIT_CODE)
+                restart_in_tab.assert_not_called()
+                popen.assert_not_called()
+                close.assert_not_called()
+
+    def test_run_by_hand_a_restart_opens_the_launcher_as_a_tab(self):
         leave, popen, close, restart_in_tab = self._restart(tab_opened=True)
         launcher = restart_in_tab.call_args[0][0]
         self.assertTrue(launcher.endswith("Start WD Wireless Tools.bat"))
-        # The launcher turns this code into a clean exit, which is what lets
-        # Windows Terminal close the old tab. Killing the window would not.
         leave.assert_called_once_with(tt.RESTART_EXIT_CODE)
         popen.assert_not_called()
         close.assert_not_called()

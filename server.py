@@ -2495,13 +2495,16 @@ def _close_old_launcher_window(pid: int) -> None:
         pass
 
 
-def _restart_in_new_console():
-    """Spawn a fresh launcher in a new console window, wait for this process to
-    exit, then close the old launcher window.  Mirrors the LensLedger pattern
-    so every restart gives a clean terminal instead of appending to the old one.
+def _restart_server():
+    """Start the app again, in the window it is already running in.
+
+    The launcher that started this process does that itself: it is told by the
+    exit code and runs again where it is. Only a server no launcher is waiting
+    on (`python server.py` by hand) has to open one - a Windows Terminal tab or
+    a console of its own, or a Terminal window on macOS.
     Runs in a background thread so the HTTP response flushes first."""
     global _restarting
-    # Before the new launcher exists: it asks this process whether to attach,
+    # Before any new launcher exists: it asks this process whether to attach,
     # and must hear that this one is on its way out.
     _restarting = True
     install_root = HERE
@@ -2509,11 +2512,11 @@ def _restart_in_new_console():
 
     time.sleep(0.3)
 
+    if os.environ.get(terminal_tab.RESTART_IN_PLACE_ENV) == "1":
+        os._exit(terminal_tab.RESTART_EXIT_CODE)
+
     if os.name == "nt":
         bat = install_root / LAUNCHER_SCRIPT_WIN
-        # A tab, when Windows Terminal is there and Settings allows it. The old
-        # tab is not killed: the launcher leaves cleanly on this exit code, which
-        # is what closes a Windows Terminal tab - a killed cmd.exe leaves it open.
         if bat.is_file() and terminal_tab.restart_in_tab(str(bat)):
             os._exit(terminal_tab.RESTART_EXIT_CODE)
         if bat.is_file():
@@ -2538,15 +2541,14 @@ def _restart_in_new_console():
 
 @app.route("/api/restart", methods=["POST"])
 def api_restart():
-    """Restart the server by opening a fresh launcher console and closing the
-    old one, so the terminal is clean after every restart."""
+    """Restart the server. The launcher runs again in the window it is in."""
     if updater.update_running():
         # Restarting mid-update ends the process between the steps of an
         # install.
         return jsonify({"ok": False,
                         "error": "An update is running. Restart when it has "
                                  "finished."}), 409
-    threading.Thread(target=_restart_in_new_console, daemon=True).start()
+    threading.Thread(target=_restart_server, daemon=True).start()
     return jsonify({"ok": True, "message": "restarting"})
 
 

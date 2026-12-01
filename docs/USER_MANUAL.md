@@ -2520,7 +2520,7 @@ folded sections and dismissed tips are not settings; they stay in the browser.
 | Setting | Where it is changed | What it does |
 | --- | --- | --- |
 | **Local project folder** | Settings | The root folder your site folders live in; Cloud Manager scans it |
-| **Open the launcher in a Windows Terminal tab** | Settings | Windows only. On by default. `Start WD Wireless Tools.bat` opens as a tab in your open Windows Terminal window instead of a console of its own, and a restart does the same. Off: it always runs in the window it was started from |
+| **Open the launcher in a Windows Terminal tab** | Settings | Windows only. On by default. `Start WD Wireless Tools.bat` opens as a tab in your open Windows Terminal window instead of a console of its own. Off: it always runs in the window it was started from. Either way, a restart stays in the tab or window it is in |
 | **Default subfolders** | Settings | Folders created in every new site folder |
 | **Custom destinations** | Settings | Extra sorting bins for Squirrel, each with its own file types |
 
@@ -2673,9 +2673,12 @@ start.
 
 On Windows with Windows Terminal installed, the launcher opens as a new tab in
 your most recent Windows Terminal window (or starts one if none is open). Run it
-from a PowerShell tab you already have open and it runs in that tab. A restart
-from the app opens a fresh tab and closes the old one. Turn this off with
-**Open the launcher in a Windows Terminal tab** in Settings → General.
+from a PowerShell tab you already have open and it runs in that tab. Turn this
+off with **Open the launcher in a Windows Terminal tab** in Settings → General.
+
+**A restart from the app**, including the one that follows an update, runs in the
+tab or window the suite is already in. The screen is cleared and no new tab or
+window opens. This is the same on macOS.
 
 On macOS, if Gatekeeper blocks the `.command` file, right-click it, choose
 **Open**, and confirm **Open**. Only needed once.

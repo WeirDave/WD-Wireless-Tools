@@ -128,9 +128,15 @@ class TheServerReportsItself(_Live):
             launched["heard"] = relaunch.probe(self.port)
             return True
 
-        with mock.patch.object(server.terminal_tab, "restart_in_tab", spawn),                 mock.patch.object(server.subprocess, "Popen", spawn),                 mock.patch.object(server, "_close_old_launcher_window"),                 mock.patch.object(server.os, "_exit", side_effect=SystemExit):
+        with mock.patch.object(server.terminal_tab, "restart_in_tab", spawn), \
+                mock.patch.object(server.subprocess, "Popen", spawn), \
+                mock.patch.object(server, "_close_old_launcher_window"), \
+                mock.patch.object(server.os, "_exit", side_effect=SystemExit), \
+                mock.patch.dict(os.environ):
+            # No launcher waiting, so this restart has to start one itself.
+            os.environ.pop(server.terminal_tab.RESTART_IN_PLACE_ENV, None)
             with self.assertRaises(SystemExit):
-                server._restart_in_new_console()
+                server._restart_server()
         self.assertIn("heard", launched, "no launcher was started")
         self.assertIs(True, launched["heard"]["restarting"])
 

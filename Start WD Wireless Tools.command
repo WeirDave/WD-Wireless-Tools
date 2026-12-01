@@ -1,18 +1,23 @@
 #!/bin/bash
 
 cd "$(dirname "$0")"
+# A full path: a restart runs this file again, after the cd above.
+launcher="$PWD/$(basename "$0")"
 
 # Already running? Starting this a second time used to stop the server that was
 # up, along with whatever it was in the middle of. tools/relaunch.py asks that
 # server first: current, it opens a browser tab on it and there is nothing left
 # to do (0); nothing there, or older code, carries on to the usual replace (1);
-# older code that is mid-work is left alone (2).
-python3 -m tools.relaunch "${PORT:-8675}" 2>/dev/null
-relaunch_status=$?
-if [ "$relaunch_status" -eq 0 ]; then
-    exit 0
-elif [ "$relaunch_status" -eq 2 ]; then
-    exit 1
+# older code that is mid-work is left alone (2). A restart from the app
+# (--restarted) has no running copy to ask about.
+if [ "$1" != "--restarted" ]; then
+    python3 -m tools.relaunch "${PORT:-8675}" 2>/dev/null
+    relaunch_status=$?
+    if [ "$relaunch_status" -eq 0 ]; then
+        exit 0
+    elif [ "$relaunch_status" -eq 2 ]; then
+        exit 1
+    fi
 fi
 
 # Present is not current: the check reads the version floors in
@@ -49,7 +54,13 @@ run_server() {
         fi
     done
 
-    python3 server.py
+    # The variable tells the server that a restart is this launcher's job: it
+    # exits with 75, and the file now on disk is run again in this window.
+    WD_RESTART_IN_PLACE=1 python3 server.py
+    if [ "$?" -eq 75 ]; then
+        clear 2>/dev/null
+        exec bash "$launcher" --restarted
+    fi
 
     echo
     echo "WD Wireless Tools has closed."

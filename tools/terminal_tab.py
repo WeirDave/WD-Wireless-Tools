@@ -55,10 +55,12 @@ TAB_TITLE = "WD Wireless Tools"
 # WT_SESSION still never opens a second tab from inside the first.
 IN_TAB_FLAG = "--in-tab"
 
-# The server exits with this on a restart that has opened its replacement tab.
-# The launcher turns it into a clean exit, so the old tab closes by itself:
-# Windows Terminal leaves a tab open after a non-zero exit, which is what
-# killing the launcher's cmd.exe produces.
+# A restart reuses the window it is in. The launcher sets this variable before
+# it starts the server; the server then restarts by exiting with the code below,
+# and the launcher runs itself again where it is. Opening a new tab instead left
+# the old one behind: a tab closes on exit only when the launcher is the process
+# the tab was made for and the terminal's own settings allow it.
+RESTART_IN_PLACE_ENV = "WD_RESTART_IN_PLACE"
 RESTART_EXIT_CODE = 75
 
 HANDED_OFF = 0
@@ -227,8 +229,9 @@ def restart_in_tab(launcher: str, *, os_name=None, which=shutil.which,
                    running=terminal_running, wait=wait_for_ack) -> bool:
     """Open the restarted launcher in a tab; True if it did.
 
-    Used by the server's restart, where the environment is the old server's
-    and says nothing about whether *this* restart should be a tab - only the
+    Only for a server that no launcher is waiting on (`python server.py` run by
+    hand), see `RESTART_IN_PLACE_ENV`. The environment is that server's own and
+    says nothing about whether *this* restart should be a tab - only the
     preference and the presence of `wt.exe` do.
     """
     os_name = os.name if os_name is None else os_name

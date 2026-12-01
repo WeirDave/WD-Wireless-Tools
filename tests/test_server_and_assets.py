@@ -380,14 +380,14 @@ bulkSync('to-cloud').then(async () => {
             )
         self.assertEqual(response.status_code, 200)
         self.assertTrue(response.get_json()["ok"])
-        thread.assert_called_once_with(target=server._restart_in_new_console, daemon=True)
+        thread.assert_called_once_with(target=server._restart_server, daemon=True)
         thread.return_value.start.assert_called_once_with()
 
     def test_cross_origin_posts_are_rejected_before_actions_run(self):
         routes = (
             ("/api/cloud/forget_login", server.cm, "forget_login"),
             ("/api/organizer/reset_config", server.fo, "reset_config"),
-            ("/api/restart", server, "_restart_in_new_console"),
+            ("/api/restart", server, "_restart_server"),
         )
         forged_headers = (
             {"Origin": "https://malicious.example"},
