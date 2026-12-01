@@ -16,7 +16,7 @@ from html.parser import HTMLParser
 from io import StringIO
 from pathlib import Path
 
-from scripts import stamp_versions as stamp
+import scripts.stamp_versions as stamp
 
 ROOT = Path(__file__).resolve().parent.parent
 VERSIONS = json.loads((ROOT / "web" / "assets" / "versions.json").read_text(encoding="utf-8"))
