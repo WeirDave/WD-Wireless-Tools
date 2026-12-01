@@ -39,6 +39,7 @@ const API_MAP = {
   forget_login: ['forget_login', []],
   get_data: ['get_data', ['kind']],
   rename_cloud: ['rename_cloud', ['kind', 'id', 'name']],
+  copy_name_to_cloud: ['copy_name_to_cloud', ['path', 'cloudId']],
   delete_cloud: ['delete_cloud', ['kind', 'id']],
   create_site: ['create_site', ['name']],
   create_local_folder: ['create_local_folder', ['name']],
@@ -4507,6 +4508,173 @@ function bulkFixInternalNames() {
     + (rows.length === 1 ? '' : 's'), 'info');
 }
 
+/* Copying a name from one side of a pair to the other.
+
+   A file renamed in Explorer or Finder shows as a name mismatch, and the two
+   bulk Sync buttons are about contents first: they skip a pair whose cloud
+   date is later, and leave a pairing that no longer matches exactly - which a
+   rename is the usual way to produce. These move names and nothing else, and
+   the dialog shows both names of every pair before anything is sent. */
+function nameCopyPlan(items, dir) {
+  const ready = [], theirs = [], localNewer = [];
+  items.forEach(d => {
+    if (!d || d.kind !== 'pair' || !d.cloudId || !d.localPath) return;
+    const local = String(d.localName || '').trim();
+    const cloud = String(d.cloudName || '').trim();
+    if (!local || !cloud || local === cloud) return;
+    if (dir === 'to-cloud' && /\.esx$/i.test(String(d.localPath))) {
+      if (!iOwn({ owner: d.cloudOwner })) { theirs.push(d); return; }
+      //: The server refuses this too: renaming the cloud project would date
+      //: it later than the newer local work.
+      if (d.staleness === 'local_newer') { localNewer.push(d); return; }
+    }
+    ready.push(d);
+  });
+  return { ready, theirs, localNewer };
+}
+
+//: `plain` drops the markup for a tooltip or a toast.
+function _nameCopyRefusals(plan, plain) {
+  const b = (t) => plain ? t : '<b>' + t + '</b>';
+  const names = (list) => list
+    .map(d => plain ? (d.localName || '') : e(d.localName || '')).join(', ');
+  const parts = [];
+  const t = plan.theirs.length;
+  if (t) {
+    parts.push(b(t + ' cloud project' + (t === 1 ? ' belongs' : 's belong')
+      + ' to somebody else') + ' and Ekahau lets only the owner rename '
+      + (t === 1 ? 'it' : 'them') + ': ' + names(plan.theirs) + '.');
+  }
+  const n = plan.localNewer.length;
+  if (n) {
+    parts.push(b(n + (n === 1 ? ' name is' : ' names are') + ' not copied')
+      + ' because the local copy is newer than the cloud one, and renaming the '
+      + 'cloud project would date it later than that work: '
+      + names(plan.localNewer) + '. Use ' + b('Local newer · replace cloud')
+      + ' on the row, which sends the file up under its new name (on a pair '
+      + 'matched by similar wording, ' + b('Confirm this pair') + ' first).');
+  }
+  return parts.join(' ');
+}
+
+//: One pair, one direction. A warning from the server is shown, not dropped.
+async function _copyNameToCloud(cloudId, localPath, localName) {
+  const r = /\.esx$/i.test(String(localPath || ''))
+    ? await pyApi('copy_name_to_cloud', localPath, cloudId)
+    : await pyApi('rename_cloud', 'sites', cloudId, localName);
+  if (r && r.error) throw new Error(r.error);
+  if (r && r.warning) toast(r.warning, 'warn');
+  return r;
+}
+
+async function _copyNameToLocal(localPath, cloudName) {
+  const r = await pyApi('rename_local', localPath, cloudName);
+  if (r && r.error) throw new Error(r.error);
+  //: A file carries its name inside it as well; a folder does not.
+  if (/\.esx$/i.test(String(localPath || ''))) {
+    await _alignInternalName((r && r.newPath) || '', cloudName);
+  }
+  return r;
+}
+
+function _nameCopyRowsHtml(rows, up) {
+  return rows.map((d, i) => '<tr>'
+    + '<td class="sync-plan-pick"><input type="checkbox" class="sync-pick"'
+    //: As with site renames: a pairing on similar wording arrives unticked.
+    + (d.matchType === 'fuzzy' ? '' : ' checked')
+    + ' data-kind="name" data-idx="' + i + '" data-action-change="call" data-fn="_namePickUpdate"></td>'
+    + '<td class="sync-plan-name">' + e(up ? d.cloudName : d.localName)
+    + (d.matchType === 'fuzzy' ? ' <span class="sub">(paired on similar wording)</span>'
+       : d.matchType === 'code' ? ' <span class="sub">(paired by site code)</span>' : '')
+    + '</td>'
+    + '<td class="sync-plan-dir">&rarr;</td>'
+    + '<td class="sync-plan-name">' + e(up ? d.localName : d.cloudName) + '</td>'
+    + '</tr>').join('');
+}
+
+function _namePickUpdate() {
+  const boxes = _syncPickBoxes('name');
+  const n = boxes.filter(box => box.checked).length;
+  const btn = document.getElementById('confirmActionOkBtn');
+  if (btn) {
+    btn.textContent = n ? ('Rename ' + n) : 'Nothing selected';
+    btn.disabled = !n;
+  }
+  const head = document.getElementById('nameAll');
+  if (head) {
+    head.checked = !!n && n === boxes.length;
+    head.indeterminate = n > 0 && n < boxes.length;
+  }
+}
+
+function _namePickAll(on) {
+  _syncPickBoxes('name').forEach(box => { box.checked = !!on; });
+  _namePickUpdate();
+}
+
+async function bulkCopyNames(dir) {
+  const up = dir === 'to-cloud';
+  const plan = nameCopyPlan(selectedSyncItems(), dir);
+  if (!plan.ready.length) {
+    toast(_nameCopyRefusals(plan, true) || 'Select matched rows whose names differ', 'info');
+    return;
+  }
+  const guessed = plan.ready.filter(d => d.matchType === 'fuzzy').length;
+  let body = '<p class="sub">Only names change. Nothing is uploaded, downloaded or '
+    + 'deleted. The new name is also written inside each .esx file.</p>'
+    + '<p class="sync-plan-lead"><label class="sync-plan-all">'
+    + '<input type="checkbox" id="nameAll" data-action-change="call" '
+    + 'data-fn="_namePickAll" data-arg-checked="1"> All '
+    + plan.ready.length + '</label></p>'
+    + '<div class="sync-plan-wrap"><table class="sync-plan"><thead><tr><th></th>'
+    + '<th>' + (up ? 'Cloud name now' : 'Local name now') + '</th><th></th>'
+    + '<th>' + (up ? 'Renamed to your local name' : 'Renamed to the cloud name') + '</th>'
+    + '</tr></thead><tbody>' + _nameCopyRowsHtml(plan.ready, up) + '</tbody></table></div>';
+  if (guessed) {
+    body += '<p class="sub warn"><b>' + guessed + ' of these '
+      + (guessed === 1 ? 'was' : 'were') + ' paired on similar wording only</b>, so '
+      + (guessed === 1 ? 'it arrives' : 'they arrive') + ' unticked. Check both '
+      + 'names are the same project, then tick.</p>';
+  }
+  const refused = _nameCopyRefusals(plan, false);
+  if (refused) body += '<p class="sub warn">' + refused + '</p>';
+
+  //: The dialog empties its body as it closes, so the ticks are read on the way
+  //: out.
+  let picked = [];
+  const grab = () => { picked = _syncPicked('name'); };
+  const okBtn = document.getElementById('confirmActionOkBtn');
+  if (okBtn) okBtn.addEventListener('click', grab, { once: true });
+  const shown = showConfirmModal(
+    up ? 'Rename in Ekahau Cloud to match your local names?'
+       : 'Rename your local copies to match the cloud?', body, 'Rename');
+  _namePickUpdate();
+  const ok = await shown;
+  if (okBtn) okBtn.removeEventListener('click', grab);
+  if (!ok) return;
+  const rows = picked.map(i => plan.ready[i]).filter(Boolean);
+  if (!rows.length) return;
+  clearSelection();
+
+  const queue = (d) => opEnqueue({
+    title: up ? `Renaming cloud "${d.cloudName}" to "${d.localName}"`
+              : `Renaming local "${d.localName}" to "${d.cloudName}"`,
+    type: 'rename', pollBackend: false, undoable: false,
+    run: async () => {
+      const r = up
+        ? await _copyNameToCloud(d.cloudId, d.localPath, d.localName)
+        : await _copyNameToLocal(d.localPath, d.cloudName);
+      _scheduleOpRefresh();
+      return r;
+    },
+  }).promise.catch(() => {});   // the operation card reports it
+  //: Files before folders: renaming a folder moves every file in it, and the
+  //: paths held here would no longer point at them.
+  const isFile = (d) => /\.esx$/i.test(String(d.localPath));
+  await Promise.all(rows.filter(isFile).map(queue));
+  rows.filter(d => !isFile(d)).forEach(queue);
+}
+
 /* Send the local file up over the cloud project it is paired with.
 
    No confirm dialog for a single row: the button says what it does, and the
@@ -4825,12 +4993,21 @@ function rowDetailHtml(r, stripe) {
     //: owner make one - so on somebody else's project this was offered and
     //: then answered with a 403. The row still names the control, with why.
     const notMine = ownershipBlock(c);
-    acts.push(notMine
-      ? rdUnavailable('arrowL', 'Local → Cloud',
-          notMine + ' Rename your local file instead, or ask the owner.', 'cloud')
-      : rdAction('arrowL', 'Local → Cloud',
-          'syncRow', ['to-cloud', c.id, l.name, np(l.path), kind],
-          { writes: 'cloud', title: 'Rename the cloud project so it matches your local file.' }));
+    if (notMine) {
+      acts.push(rdUnavailable('arrowL', 'Local → Cloud',
+        notMine + ' Rename your local file instead, or ask the owner.', 'cloud'));
+    } else if (stale !== 'local_newer') {
+      acts.push(rdAction('arrowL', 'Local → Cloud',
+        'syncRow', ['to-cloud', c.id, l.name, np(l.path), kind],
+        { writes: 'cloud', title: 'Rename the cloud project so it matches your local file.' }));
+    } else if (PUSHABLE_MATCH_TYPES.has(r.matchType)) {
+      //: A guessed pair says this through the staleness control below, which
+      //: draws its own unavailable Local → Cloud beside Confirm this pair.
+      acts.push(rdUnavailable('arrowL', 'Local → Cloud',
+        'Your local copy is newer. Renaming the cloud project would date it '
+        + 'later than your work. Local newer · replace cloud sends your file '
+        + 'up under its new name.', 'cloud'));
+    }
     acts.push(rdAction('notEqual', 'Not a match',
       'markNotMatch', [c.id, np(l.path), c.name, l.name],
       { quiet: true, title: 'Never pair these two again.' }));
@@ -8609,6 +8786,14 @@ function _whyNothingToCopy(items, dir) {
   const files = items.filter(d => d.kind === 'pair'
     && /\.esx$/i.test(String(d.localPath || '')));
   if (!files.length) return '';
+  //: A rename is the usual reason these are ticked, and every sentence here is
+  //: about contents - so say where the names are dealt with.
+  const named = files.some(d =>
+    String(d.localName || '').trim() !== String(d.cloudName || '').trim());
+  const say = (why) => named
+    ? why + ' To change only the names, use Copy local names to cloud… or '
+      + 'Copy cloud names to local….'
+    : why;
   const button = dir === 'to-cloud' ? 'Local → Cloud' : 'Cloud → Local';
   const found = files.map(d => ({ d, cmp: compareResultFor({
     cloud: { id: d.cloudId, mtime: d.cloudMtime },
@@ -8619,14 +8804,14 @@ function _whyNothingToCopy(items, dir) {
     if (theirs) return ownershipBlock({ owner: theirs.d.cloudOwner });
   }
   if (found.some(f => !f.d.staleness && !f.cmp)) {
-    return 'The saved dates match, so neither copy is marked newer. Press Check '
-      + 'differences first: if the contents differ, ' + button + ' becomes available.';
+    return say('The saved dates match, so neither copy is marked newer. Press Check '
+      + 'differences first: if the contents differ, ' + button + ' becomes available.');
   }
   if (found.every(f => f.cmp && !f.cmp.designDiffers)) {
-    return 'Checked: the contents match, so there is nothing to copy.';
+    return say('Checked: the contents match, so there is nothing to copy.');
   }
   if (found.some(f => !PUSHABLE_MATCH_TYPES.has(f.d.matchType))) {
-    return 'This pair was matched by guesswork. Use Confirm this pair on the row first.';
+    return say('This pair was matched by guesswork. Use Confirm this pair on the row first.');
   }
   return '';
 }
@@ -8808,6 +8993,20 @@ function updateBulkBar() {
     : '';
   setBtn('bulkDeleteBtn', true, deletableCount > 0,
     notMineWhy || 'Bulk delete only works on cloud-only or local-only rows');
+  //: Offered only where a selected pair's two names differ. `typeof` for the
+  //: probes that slice the bulk bar out on its own.
+  if (typeof nameCopyPlan === 'function') {
+    const up = nameCopyPlan(syncItems, 'to-cloud');
+    const down = nameCopyPlan(syncItems, 'to-local');
+    const files = (k) => k + (k === 1 ? ' selected name' : ' selected names');
+    setBtn('bulkNamesToCloudBtn', down.ready.length > 0, up.ready.length > 0,
+      up.ready.length ? '' : _nameCopyRefusals(up, true),
+      'Rename in Ekahau Cloud to match your local names - ' + files(up.ready.length)
+      + '. You see both names before anything changes.');
+    setBtn('bulkNamesToLocalBtn', down.ready.length > 0, down.ready.length > 0, '',
+      'Rename your local files and folders to match the cloud - '
+      + files(down.ready.length) + '. You see both names before anything changes.');
+  }
   setBtn('compareBtn', currentTab === 'sites', localFolderCount >= 2, 'Select 2+ local folders to compare');
   setBtn('bulkMoveBtn', true, movableCount > 0,
     notMineWhy || 'Select cloud projects or local .esx files first');
@@ -9069,8 +9268,9 @@ function _blockedRenamesSentence(list, plain) {
   if (guessed.length) {
     parts.push(b(guessed.length + ' cloud name' + (guessed.length === 1 ? ' is' : 's are')
       + ' not changed') + ' because the pairing was guessed from a site code or'
-      + ' similar wording: ' + guessed.map(nameOf).join(', ') + '. Check the two names on the row and'
-      + ' use its own ' + b('Local → Cloud') + ' if they are the same project.');
+      + ' similar wording: ' + guessed.map(nameOf).join(', ') + '. Use '
+      + b('Copy local names to cloud…') + ' to see both names and rename the ones'
+      + ' that are the same project.');
   }
   if (notMine.length) {
     parts.push(b(notMine.length + ' cloud project' + (notMine.length === 1 ? ' belongs' : 's belong')
@@ -9367,9 +9567,8 @@ async function bulkSync(dir) {
       type: 'rename', pollBackend: false, undoable: false,
       run: async () => {
         const r = (dir === 'to-local')
-          ? await pyApi('rename_local', d.localPath, d.cloudName)
-          : await pyApi('rename_cloud', d.entityKind || currentTab, d.cloudId, d.localName);
-        if (r && r.error) throw new Error(r.error);
+          ? await _copyNameToLocal(d.localPath, d.cloudName)
+          : await _copyNameToCloud(d.cloudId, d.localPath, d.localName);
         _scheduleOpRefresh();
         return r;
       },
@@ -9462,7 +9661,7 @@ async function bulkSync(dir) {
 function syncEverythingPlan() {
   const down = [], up = [], upBlocked = [], inSync = [], fresh = [];
   const downBlocked = [], diverged = [], siteRenames = [], othersFresh = [];
-  const shortLocal = [], sameDate = [];
+  const shortLocal = [], sameDate = [], misnamed = [];
   const seenPair = new Set(), seenCloud = new Set();
 
   const isFile = (l) => /\.esx$/i.test(String((l && l.path) || ''));
@@ -9518,7 +9717,12 @@ function syncEverythingPlan() {
       /* Checked and different, with the same saved date. Sync picks the newer
          side and there is none, so it is named rather than counted as done. */
       sameDate.push(row);
-    } else inSync.push(row);
+    } else {
+      inSync.push(row);
+      //: In step by date and still named differently. A run moves contents, so
+      //: it is not settled by one and must not be reported as matching.
+      if (row.localName.trim() !== row.cloudName.trim()) misnamed.push(row);
+    }
   };
 
   const takeCloud = (c, siteName) => {
@@ -9576,7 +9780,7 @@ function syncEverythingPlan() {
   (data.localOnly || []).forEach(l => walkKids(l.children, l.name));
   if (data.orphans) (data.orphans.cloudOnly || []).forEach(c => takeCloud(c));
 
-  return { down, up, upBlocked, downBlocked, fresh, othersFresh, inSync, diverged, siteRenames, shortLocal, sameDate };
+  return { down, up, upBlocked, downBlocked, fresh, othersFresh, inSync, diverged, siteRenames, shortLocal, sameDate, misnamed };
 }
 
 function _syncSiteRowsHtml(rows) {
@@ -9723,6 +9927,12 @@ async function syncEverything() {
     ? nSame + ' file' + (nSame === 1 ? ' differs' : 's differ') + ' from the cloud with the same saved date, so '
       + 'Sync cannot pick a side. Use Replace cloud with local… or Replace local with cloud… on the row.'
     : '';
+  const nNamed = (plan.misnamed || []).length;
+  const namesNote = nNamed
+    ? nNamed + (nNamed === 1 ? ' file is' : ' files are') + ' named differently '
+      + 'from the cloud project, and Sync everything does not rename files. '
+      + 'Select them and use Copy local names to cloud… or Copy cloud names to local….'
+    : '';
 
   if (!willDo) {
     // Still say what is waiting to go up - that is the half of the loop this
@@ -9750,8 +9960,9 @@ async function syncEverything() {
       ? stuck + ' file' + (stuck === 1 ? '' : 's') + ' need' + (stuck === 1 ? 's' : '')
         + ' the pair confirmed before they can move — use Confirm this pair on '
         + 'the row. Nothing else to do.'
+      : namesNote ? 'Nothing to copy. ' + namesNote + (othersNote ? ' ' + othersNote : '')
       : 'Local and cloud already match' + (othersNote ? '. ' + othersNote : ''),
-      stuck ? 'info' : 'success');
+      stuck || namesNote ? 'info' : 'success');
     return;
   }
 
@@ -9764,6 +9975,7 @@ async function syncEverything() {
   let body = '<p class="sub">Tick what you want. Nothing happens to anything '
     + 'you untick, and nothing happens at all until you press the button.</p>';
   if (sameNote) body += '<p class="sub warn">' + e(sameNote) + '</p>';
+  if (namesNote) body += '<p class="sub warn">' + e(namesNote) + '</p>';
 
   if (plan.siteRenames.length) {
     const n = plan.siteRenames.length;
@@ -10200,9 +10412,8 @@ async function syncRow(dir, cloudId, name, localPath, kind) {
     type: 'rename', pollBackend: false, undoable: false,
     run: async () => {
       const r = (dir === 'to-local')
-        ? await pyApi('rename_local', localPath, name)
-        : await pyApi('rename_cloud', kind, cloudId, name);
-      if (r && r.error) throw new Error(r.error);
+        ? await _copyNameToLocal(localPath, name)
+        : await _copyNameToCloud(cloudId, localPath, name);
       _scheduleOpRefresh();
       return r;
     },
@@ -10848,7 +11059,11 @@ function showConfirmModal(title, bodyHtml, confirmLabel) {
     _pendingConfirmAction = resolve;
     document.getElementById('confirmActionTitle').textContent = title;
     document.getElementById('confirmActionBody').innerHTML = bodyHtml;
-    document.getElementById('confirmActionOkBtn').textContent = confirmLabel || 'Continue';
+    const ok = document.getElementById('confirmActionOkBtn');
+    ok.textContent = confirmLabel || 'Continue';
+    //: A pick list with nothing ticked disables it, and a cancel left it so for
+    //: whichever question came next.
+    ok.disabled = false;
     showModal('confirmActionModal');
   });
 }

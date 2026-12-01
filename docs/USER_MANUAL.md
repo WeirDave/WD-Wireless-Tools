@@ -454,6 +454,26 @@ match** or **Rename cloud site to match**. For several files at once, select
 them and use **Fix names inside files**, which sets the name inside each
 `.esx` to its cloud name.
 
+**Files renamed in File Explorer or Finder.** The rows show as **name
+mismatches**. Tick them and, in the selection bar, press **Copy local names to
+cloud…** to rename the cloud projects and sites to match your files and
+folders, or **Copy cloud names to local…** to rename your files and folders
+back. Both buttons appear only when a ticked pair has two different names.
+Only names change: nothing is uploaded, downloaded or deleted, and the new
+name is also written inside each `.esx`. The dialog lists both names of every
+pair first. A pair matched on **Similar name** arrives **unticked**.
+
+When copying to the cloud:
+
+- A pair that was in step stays in step. A pair where the cloud copy was newer
+  still reads that way.
+- A pair where your local copy is **newer** is left out, because renaming the
+  cloud project would date it later than your work. Use **Local newer ·
+  replace cloud** on the row, which sends the file up under its new name. On a
+  **Same site code** or **Similar name** pair, press **Confirm this pair**
+  first.
+- Somebody else's project is left out. Ekahau lets only the owner rename it.
+
 ### Which side is newer
 
 When a pair differs, the copy that was saved last carries a **Newer** tag
@@ -547,7 +567,10 @@ pairs are not in the run at all; the plan names them and points you to
 For a few chosen rows instead, tick them and use **Cloud → Local** or
 **Local → Cloud** in the selection bar. These move contents to the newer side,
 copy names across, upload or download single-sided files, and create a
-missing site or folder. The same plan is shown first.
+missing site or folder. The same plan is shown first. To change names and
+nothing else, use **Copy local names to cloud…** or **Copy cloud names to
+local…** (see [How pairs are matched](#how-pairs-are-matched)). **Sync
+everything** does not rename files; it says how many are named differently.
 
 ### When both sides changed
 
@@ -2427,8 +2450,10 @@ can match a cloud project and still show a name difference. In Cloud Manager,
 **Fix names inside files** sets the inside name of each selected file to its
 cloud project's name. On a row whose names disagree, **Cloud → Local** makes
 your copy match the cloud and **Local → Cloud** renames the cloud project
-(only one you own). Tick **Also rename the matching copy** when renaming a
-matched file and the pair stays together.
+(only one you own, and not while your local copy is newer). For several rows,
+tick them and use **Copy local names to cloud…** or **Copy cloud names to
+local…**. Tick **Also rename the matching copy** when renaming a matched file
+and the pair stays together.
 
 ### Uploading from Ekahau again makes a second cloud project
 

@@ -53,12 +53,18 @@ from __future__ import annotations
 import json
 import os
 import tempfile
+import threading
 import time
 from pathlib import Path
 
+from tools import atomic_write
 from tools.user_dir import user_dir
 
 STATE_FILE = user_dir() / "sync_state.json"
+
+#: Held around every read-change-write: a bulk run records several pairs at
+#: once, on several server threads.
+_LOCK = threading.RLock()
 
 #: The same tolerance the staleness comparison uses. Filesystems and APIs
 #: disagree about a second or two, and a pair that is genuinely untouched must
@@ -118,6 +124,7 @@ def save(pairs: dict, _path=None) -> None:
         raise
 
 
+@atomic_write.serialised(_LOCK)
 def record(cloud_id, local_path, cloud_mtime, local_mtime,
            direction="", _path=None, local_size=None) -> None:
     """Note that these two were the same, just now.
@@ -187,6 +194,7 @@ _VERDICT_FIELDS = ("identical", "designDiffers", "renamedOnly", "summary",
                    "nameState")
 
 
+@atomic_write.serialised(_LOCK)
 def record_comparison(cloud_id, local_path, cloud_mtime, local_mtime,
                       verdict, _path=None, local_size=None) -> None:
     """Note what a content comparison found, and what the pair looked like.
@@ -268,12 +276,49 @@ def comparison_for(pairs, cloud_id, local_path, cloud_mtime, local_mtime,
     return out
 
 
+@atomic_write.serialised(_LOCK)
+def note_name_write(local_path, size_before, size_after, _path=None) -> None:
+    """The file was rewritten to change only the name inside it.
+
+    That changes its size and leaves its date, which is exactly what
+    `edited_in_place` reads as unsaved-to-cloud work - so a pair in step read
+    "local newer" after its name was fixed. The size recorded for the file is
+    carried across, and only where it described the file as it was just before
+    the write: a file already edited stays flagged.
+
+    A stored comparison is carried only when it found design differences,
+    which a name cannot remove. Anything else it said may have been about the
+    name, so it is left to retire and be measured again.
+    """
+    if not size_before or not size_after:
+        return
+    pairs = load(_path)
+    changed = False
+    for entry in pairs.values():
+        if not isinstance(entry, dict):
+            continue
+        cmp_rec = entry.get("comparison")
+        records = [entry]
+        if isinstance(cmp_rec, dict) \
+                and (cmp_rec.get("verdict") or {}).get("designDiffers"):
+            records.append(cmp_rec)
+        for rec in records:
+            if _norm(rec.get("localPath")) == _norm(local_path) \
+                    and int(rec.get("localSize") or 0) == int(size_before):
+                rec["localSize"] = int(size_after)
+                changed = True
+    if changed:
+        save(pairs, _path)
+
+
+@atomic_write.serialised(_LOCK)
 def forget(cloud_id, _path=None) -> None:
     pairs = load(_path)
     if pairs.pop(str(cloud_id), None) is not None:
         save(pairs, _path)
 
 
+@atomic_write.serialised(_LOCK)
 def prune(live_cloud_ids, _path=None, older_than_s=0) -> int:
     """Drop records for projects that are no longer in the account.
 

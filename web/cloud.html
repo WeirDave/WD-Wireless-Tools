@@ -209,6 +209,8 @@
     <button class="btn btn-teal bulk-btn" id="bulkDownloadBtn" data-action="call" data-fn="bulkDownload" title="Download the selected cloud projects as .esx files into a local folder you choose. Works on projects somebody else owns.">Download&hellip;</button>
     <button class="btn btn-teal bulk-btn" id="bulkSyncTo" data-action="call" data-fn="bulkSync" data-arg="to-local" title="Copy cloud names onto matched local (for selected matched rows)">Cloud &#8594; Local</button>
     <button class="btn btn-blue bulk-btn" id="bulkSyncFrom" data-action="call" data-fn="bulkSync" data-arg="to-cloud" title="Copy local names onto matched cloud (for selected matched rows)">Local &#8594; Cloud</button>
+    <button class="btn btn-blue bulk-btn" id="bulkNamesToCloudBtn" data-action="call" data-fn="bulkCopyNames" data-arg="to-cloud" title="Rename the selected cloud projects and sites to match your local names. For files and folders renamed in Explorer or Finder. Names only.">Copy local names to cloud&hellip;</button>
+    <button class="btn btn-teal bulk-btn" id="bulkNamesToLocalBtn" data-action="call" data-fn="bulkCopyNames" data-arg="to-local" title="Rename the selected local files and folders to match the cloud. Names only.">Copy cloud names to local&hellip;</button>
     <button class="btn btn-secondary bulk-btn" id="compareBtn" data-action="call" data-fn="openCompare" title="Compare the contents of the selected folders side by side">Compare</button>
 
     <details class="wd-menu">

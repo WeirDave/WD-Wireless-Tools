@@ -4686,14 +4686,171 @@ class CloudManager:
                 proj["title"] = new_name
             return True
 
+        size_before = _esx_size(src)
         out = _rewrite_project_json(src, _rename)
         if out.get("error"):
             return out
         if out.get("unchanged"):
             return {"ok": True, "unchanged": True, "name": new_name,
                     "path": str(src)}
+        self._note_name_write(src, size_before)
         return {"ok": True, "path": str(src), "name": new_name,
                 "previousName": seen.get("old", "")}
+
+    def _note_name_write(self, src, size_before):
+        """Keep the sync record describing a file whose name was just written.
+        The write has succeeded, so a failure here is logged and carried on
+        from."""
+        try:
+            sync_state.note_name_write(str(src), size_before, _esx_size(src))
+        except Exception as e:
+            applog.note_failure("carrying the sync record over a name write", e)
+
+    def _cloud_project_record(self, project_id):
+        return next((p for p in self.api.get_projects()
+                     if str(p.get("id")) == project_id), None)
+
+    def copy_name_to_cloud(self, local_path, cloud_project_id):
+        """Give a cloud project the name its local .esx carries on disk - the
+        way to carry a rename made in Explorer or Finder up to the cloud.
+
+        The name is also written inside the file, so all three agree.
+
+        **Ekahau moves a project's modified date when it is renamed**, and that
+        date is how this tool reads which copy is newer. A rename must not
+        change that answer, so what the pair was beforehand decides:
+
+        * in step - the local file takes the cloud's new date, and the pair
+          stays in step;
+        * cloud newer - the dates are left alone, and it still reads so;
+        * local newer - refused. The rename would date the cloud copy later
+          than the local work, and the row would then offer to download the
+          older design over it. Replacing the cloud copy sends the file up
+          under its new name.
+
+        All three are read here, from both sides, never taken from the page.
+        """
+        if not self._ensure():
+            return {"error": "Not connected"}
+        src = self._local_esx(local_path)
+        if isinstance(src, dict):
+            return src
+        new_name = src.stem.strip()
+        pid = str(cloud_project_id or "")
+        try:
+            before = self._cloud_project_record(pid)
+        except Exception as e:
+            return self._api_error(e)
+        if not before:
+            return {"error": "That cloud project is no longer in the list, so "
+                             "nothing was renamed. Refresh and try again."}
+
+        #: The same window `build_matches` calls in step.
+        tolerance = 60
+        cloud_m = _parse_cloud_mtime(before)
+        fs_m = int(src.stat().st_mtime)
+        local_m = _esx_meta(src, fs_m).get("internalMtime") or fs_m
+        size_before = _esx_size(src)
+        pairs = sync_state.load()
+        entry = pairs.get(pid)
+        verdict = sync_state.classify(entry, cloud_m, local_m, str(src),
+                                      size_before)
+        cloud_newer = bool(cloud_m) and cloud_m > local_m + tolerance
+        local_ahead = not cloud_newer and (
+            (bool(cloud_m) and local_m > cloud_m + tolerance)
+            or sync_state.edited_in_place(entry, str(src), local_m, size_before)
+            or verdict == sync_state.LOCAL_CHANGED)
+        in_step = (bool(cloud_m) and abs(cloud_m - local_m) <= tolerance
+                   and not local_ahead and verdict != sync_state.BOTH_CHANGED)
+        comparison = sync_state.comparison_for(
+            pairs, pid, str(src), cloud_m, local_m, size_before)
+
+        old_name = (before.get("name") or before.get("title") or "").strip()
+        if old_name == new_name:
+            out = self.set_internal_project_name(str(src), new_name)
+            if out.get("error"):
+                return out
+            return {"ok": True, "unchanged": True, "name": new_name}
+        if local_ahead:
+            return {"error": "Not renamed: the local copy of \"%s\" is newer "
+                             "than the cloud copy. Renaming the cloud project "
+                             "would date it later than that work. Use Local "
+                             "newer · replace cloud on the row, which sends "
+                             "the file up under its new name." % new_name}
+
+        try:
+            self.api.rename_project(pid, new_name)
+        except Exception as e:
+            return self._api_error(e)
+
+        #: The date to take is the one the listing shows beside the new name.
+        iso, new_cloud_m, warning = "", 0, ""
+        if in_step:
+            for wait in self._LISTING_BACKOFF_S:
+                if wait:
+                    time.sleep(wait)
+                try:
+                    after = self._cloud_project_record(pid)
+                except Exception as e:
+                    applog.note_failure("reading the renamed project", e)
+                    continue
+                if after and (after.get("name") or "").strip() == new_name:
+                    iso = ((after.get("history") or {})
+                           .get("modifiedAt") or "").strip()
+                    new_cloud_m = _parse_cloud_mtime(after)
+                    break
+            if not iso:
+                warning = ("\"%s\" was renamed in the cloud, but its new date "
+                           "could not be read, so the row may show the cloud "
+                           "copy as newer. Only the name changed." % new_name)
+
+        def _align(proj, doc):
+            changed = False
+            for key in ("name", "title"):
+                if (key == "name" or key in proj) and proj.get(key) != new_name:
+                    proj[key] = new_name
+                    changed = True
+            if iso:
+                history = proj.get("history")
+                if not isinstance(history, dict):
+                    history = proj["history"] = {}
+                if history.get("modifiedAt") != iso:
+                    history["modifiedAt"] = iso
+                    changed = True
+            return changed
+
+        out = _rewrite_project_json(src, _align)
+        if out.get("error"):
+            return {"ok": True, "name": new_name, "warning":
+                    "The cloud project is now \"%s\", but the local file could "
+                    "not be updated: %s" % (new_name, out["error"])}
+
+        if not iso:
+            self._note_name_write(src, size_before)
+        else:
+            try:
+                os.utime(src, (new_cloud_m, new_cloud_m))
+            except OSError as e:
+                applog.note_failure("setting the renamed file's date", e)
+            try:
+                size = _esx_size(src)
+                #: Only a pair already recorded as the same is recorded so
+                #: again. A rename proves nothing about any other.
+                if verdict == sync_state.IN_SYNC:
+                    sync_state.record(pid, str(src), new_cloud_m, new_cloud_m,
+                                      direction="rename", local_size=size)
+                #: A difference found by comparing is still there afterwards.
+                if comparison and comparison.get("designDiffers"):
+                    sync_state.record_comparison(
+                        pid, str(src), new_cloud_m, new_cloud_m, comparison,
+                        local_size=size)
+            except Exception as e:
+                applog.note_failure("recording the renamed pair", e)
+
+        result = {"ok": True, "name": new_name, "previousName": old_name}
+        if warning:
+            result["warning"] = warning
+        return result
 
     def _local_esx(self, local_path):
         """Resolve a caller-supplied path to a local .esx we are allowed to

@@ -1796,6 +1796,10 @@ CLOUD_ACTIONS = {
     "forget_login": lambda d: cm.forget_login(),
     "get_data": lambda d: cm.get_data(d.get("kind", "sites")),
     "rename_cloud": lambda d: cm.rename_cloud(d["kind"], d["id"], d["name"]),
+    # Gives a cloud project its local file's name. The name is not taken from
+    # the page: it is read from the file on disk.
+    "copy_name_to_cloud": lambda d: cm.copy_name_to_cloud(
+        d["path"], d.get("cloudId")),
     "delete_cloud": lambda d: cm.delete_cloud(d["kind"], d["id"]),
     "create_site": lambda d: cm.create_site(d["name"]),
     # Upload a local .esx over an existing cloud project: upload, verify, then
