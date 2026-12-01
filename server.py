@@ -32,7 +32,8 @@ from flask import Flask, request, jsonify, send_from_directory, redirect, send_f
 HERE = Path(__file__).resolve().parent
 WEB = HERE / "web"
 sys.path.insert(0, str(HERE))
-from tools.cloud_manager import CloudManager, unsafe_project_folder
+from tools.cloud_manager import (CloudManager, redact_urls,
+                                 unsafe_project_folder)
 from tools.folder_organizer import FolderOrganizer
 from tools.rename_manager import RenameManager
 from tools.template_store import TemplateStore
@@ -1892,6 +1893,29 @@ CLOUD_ACTIONS = {
 }
 
 
+#: One entry a minute for the same answer: a polled action that keeps saying
+#: "Not connected" would otherwise fill the log with it.
+ANSWER_REPEAT_S = 60
+_answers_logged = {}
+
+
+def _log_answered_error(action, result):
+    """A tool that refuses answers with a dict rather than raising, so nothing
+    reached the log. Record what the page was told."""
+    if not isinstance(result, dict) or not result.get("error"):
+        return
+    said = " ".join(_one_line(result.get(k))
+                    for k in ("error", "message", "note") if result.get(k))
+    key = (action, said)
+    now = time.time()
+    if now - _answers_logged.get(key, 0) < ANSWER_REPEAT_S:
+        return
+    if len(_answers_logged) > 500:
+        _answers_logged.clear()
+    _answers_logged[key] = now
+    applog.get_logger().warning("cloud %s answered: %s", action, said)
+
+
 @app.route("/api/cloud/<action>", methods=["POST"])
 def api_cloud(action):
     fn = CLOUD_ACTIONS.get(action)
@@ -1901,10 +1925,10 @@ def api_cloud(action):
         data = request.get_json(silent=True) or {}
         op_id = data.get("opId")
         try:
-            return jsonify(fn(data))
+            result = fn(data)
+            _log_answered_error(action, result)
+            return jsonify(result)
         finally:
-
-
             if op_id:
                 with _progress_lock:
                     _progress.pop(op_id, None)
@@ -2133,6 +2157,55 @@ def api_logs_reveal():
     if not target.exists():
         target = applog.log_dir()
     return jsonify(reveal_tool.reveal(target))
+
+
+#: The most one recorded message may take, and the most "Copy recent log" reads.
+NOTICE_MAX_CHARS = 2000
+RECENT_LOG_BYTES = 64 * 1024
+
+
+def _one_line(value, limit=NOTICE_MAX_CHARS):
+    """A value as it goes into the log: one line, no signed URLs, bounded."""
+    return redact_urls(" ".join(str(value or "").split()))[:limit]
+
+
+@app.route("/api/logs/notice", methods=["POST"])
+def api_logs_notice():
+    """Write down an error or warning the page showed.
+
+    What he saw on screen is often the only account of a fault, and it was
+    recorded nowhere: the log held the server's own crashes, while a refusal a
+    tool answered with, or anything the page decided for itself, left no trace.
+    """
+    data = request.get_json(silent=True) or {}
+    message = _one_line(data.get("message"))
+    if not message:
+        return jsonify({"ok": False, "error": "no message"}), 400
+    kind = "warn" if data.get("kind") == "warn" else "error"
+    applog.get_logger().warning("shown on %s [%s]: %s",
+                                _one_line(data.get("page"), 80), kind, message)
+    return jsonify({"ok": True})
+
+
+@app.route("/api/logs/recent", methods=["POST"])
+def api_logs_recent():
+    """The end of the log, for "Copy recent log" in About. Takes no arguments:
+    the path is the server's, so there is nothing to point elsewhere."""
+    target = applog.log_path()
+    try:
+        with open(target, "rb") as handle:
+            handle.seek(0, os.SEEK_END)
+            size = handle.tell()
+            handle.seek(max(0, size - RECENT_LOG_BYTES))
+            raw = handle.read()
+    except FileNotFoundError:
+        return jsonify({"ok": True, "text": ""})
+    except OSError as exc:
+        return _route_failed(exc, ok_key=True)
+    text = raw.decode("utf-8", errors="replace")
+    if size > RECENT_LOG_BYTES:
+        text = text.split("\n", 1)[-1]      # drop the line cut in half
+    return jsonify({"ok": True, "text": text})
 
 
 @app.route("/api/version", methods=["GET"])

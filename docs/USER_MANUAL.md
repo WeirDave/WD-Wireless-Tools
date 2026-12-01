@@ -2847,11 +2847,16 @@ file is entirely the old one or entirely the new one, never half of each.
 ### Start with the log
 
 **Menu → About & Updates → Diagnostics** shows the log's full path, with
-**Open folder** and **Copy path**. It is
+**Open folder**, **Copy path** and **Copy recent log**. It is
 `~/.wd_wireless_tools/logs/wd-wireless-tools.log`, and the terminal prints it
 at start. Every error goes there, including ones that only flashed past in the
-terminal. Restarting never clears it; it keeps seven days and stays under
-10 MB. It holds real paths — keep it private.
+terminal, and every error or warning shown on screen. **Copy recent log** puts
+the latest entries on the clipboard. Restarting never clears it; it keeps seven
+days and stays under 10 MB. It holds real paths and project names — keep it
+private.
+
+An error or a warning on screen stays until you press **Dismiss**, and **Copy**
+puts its text on the clipboard. Other messages go away by themselves.
 
 ### Common problems
 

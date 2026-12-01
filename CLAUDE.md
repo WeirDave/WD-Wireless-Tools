@@ -417,6 +417,14 @@ Porting this to his other apps: `docs/dev-notes/porting.md`.
 
 **Anything that goes wrong goes through `applog`, not `print`.**
 
+**What he sees as an error or warning is logged, and stays on screen.**
+`WD.toast` with `error` or `warn` waits for **Dismiss**, offers **Copy**, and
+posts the text to `/api/logs/notice`; a failed operation card does the same, and
+so does any `error` a Cloud Manager action answers with. **About → Diagnostics →
+Copy recent log** is how he sends it. A new way of showing a failure has to
+reach the log too - a message that left after four seconds and was written
+nowhere left nothing to debug from.
+
 - One file: `~/.wd_wireless_tools/logs/wd-wireless-tools.log`. **Do not add a
   second log location.**
 - It appends, is never truncated on startup, keeps 7 days, and is capped at

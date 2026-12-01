@@ -1534,6 +1534,20 @@ body.tool-walls .btn-sm { padding: 6px 12px; font-size: 12px; }
 .toast.visible, .toast.show { opacity: 1; transform: translate(-50%, -50%) scale(1); }
 
 .toast.error { border-color: var(--red); }
+.toast.warn { border-color: var(--attn); }
+
+/* An error or warning waits to be dismissed, so it has to take a click and a
+   text selection, and a long one scrolls inside itself. */
+.toast-container .toast.sticky {
+  display: flex; flex-direction: column; gap: var(--sp-2);
+  pointer-events: auto; user-select: text; text-align: left;
+  padding: var(--sp-3) var(--sp-4); max-width: min(560px, 92vw);
+}
+.toast.sticky .toast-text {
+  max-height: 30vh; overflow-y: auto;
+  white-space: pre-wrap; overflow-wrap: anywhere;
+}
+.toast.sticky .toast-actions { display: flex; justify-content: flex-end; gap: var(--sp-2); }
 
 body.tool-walls .toast { font-family: var(--mono); }
 
@@ -9462,6 +9476,12 @@ body.tool-aprename .dropzone-logo { background-image: url(ap-labeler-v1.0-560x56
 .wd-about-logLabel { color: var(--muted, #888); font-size: .85rem; }
 .wd-about-logPath { font-size: .8rem; word-break: break-all; }
 .wd-about-logHint { color: var(--muted, #888); font-size: .8rem; margin-top: .35rem; }
+.wd-about-logText {
+  width: 100%; margin-top: var(--sp-2); font-family: var(--mono);
+  font-size: var(--fs-meta); background: var(--surface); color: var(--text);
+  border: 1px solid var(--border); border-radius: var(--r-sm);
+}
+.wd-about-logText[hidden] { display: none; }
 
 /* ---- Cloud → sharing: recipient chips and remembered addresses ----------
    The field holds several people now, so an address is an object you can

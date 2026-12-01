@@ -425,7 +425,85 @@
     return 'rgba(0,0,0,.28)';                    // holds its own
   };
 
+  /* Everything shown as an error or a warning is also written to the log, so
+     there is something to send after the message is gone. A page with no
+     server behind it simply has nowhere to write it. */
+  WD.logNotice = function (kind, message) {
+    try {
+      var sent = fetch('/api/logs/notice', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', 'X-WD-Wireless-Tools': '1' },
+        body: JSON.stringify({ kind: kind, message: String(message),
+                               page: window.location.pathname })
+      });
+      if (sent && sent.catch) sent.catch(function () {});
+    } catch (e) { /* no server, or no fetch */ }
+  };
+
+  /* An error or a warning stays until it is dismissed. It used to leave after
+     four seconds with the rest, unselectable, so three stacked messages were
+     gone before the second had been read and there was no way to quote one. */
+  function stickyToast(msg, type) {
+    var text = String(msg);
+    var container = document.getElementById('toasts');
+    if (!container) {
+      //: Made under the id every later toast looks for, so they stack beneath
+      //: this one instead of appearing behind it.
+      container = document.createElement('div');
+      container.id = 'toasts';
+      container.className = 'toast-container';
+      document.body.appendChild(container);
+    }
+    //: The same message again adds nothing but height.
+    var showing = container.querySelectorAll('.toast.sticky');
+    for (var i = 0; i < showing.length; i++) {
+      if (showing[i].getAttribute('data-message') === text) return;
+    }
+    var t = document.createElement('div');
+    t.className = 'toast sticky ' + type;
+    t.setAttribute('role', 'alert');
+    t.setAttribute('data-message', text);
+    var body = document.createElement('div');
+    body.className = 'toast-text';
+    body.textContent = text;
+    t.appendChild(body);
+    var row = document.createElement('div');
+    row.className = 'toast-actions';
+    [['WD.copyToast', 'Copy'], ['WD.dismissToast', 'Dismiss']].forEach(function (b) {
+      var button = document.createElement('button');
+      button.type = 'button';
+      button.className = 'btn btn-sm';
+      button.setAttribute('data-action', 'call');
+      button.setAttribute('data-fn', b[0]);
+      button.setAttribute('data-arg-this', '1');
+      button.setAttribute('data-stop', '1');
+      button.textContent = b[1];
+      row.appendChild(button);
+    });
+    t.appendChild(row);
+    container.appendChild(t);
+  }
+
+  WD.copyToast = function (button) {
+    var t = button.closest('.toast');
+    if (!t) return;
+    var failed = function () { button.textContent = 'Select the text to copy'; };
+    if (!navigator.clipboard) return failed();
+    return navigator.clipboard.writeText(t.getAttribute('data-message'))
+      .then(function () { button.textContent = 'Copied'; }, failed);
+  };
+
+  WD.dismissToast = function (button) {
+    var t = button.closest('.toast');
+    if (t) t.remove();
+  };
+
   WD.toast = function (msg, type) {
+    if (type === 'error' || type === 'warn') {
+      WD.logNotice(type, msg);
+      stickyToast(msg, type);
+      return;
+    }
     var container = document.getElementById('toasts');
     if (container) {
       var t = document.createElement('div');
@@ -1031,10 +1109,17 @@
                 'id="wdAboutLogOpen">Open folder</button>' +
               '<button class="btn btn-sm wd-about-logCopy" type="button" ' +
                 'id="wdAboutLogCopy" hidden>Copy path</button>' +
+              '<button class="btn btn-sm wd-about-logRecent" type="button" ' +
+                'id="wdAboutLogRecent">Copy recent log</button>' +
             '</div>' +
             '<div class="wd-about-logHint" id="wdAboutLogHint">Errors are ' +
               'written here, including ones that only appear in the terminal ' +
               'window. It stays on this computer.</div>' +
+            '<div class="wd-about-logHint">Errors and warnings shown on screen ' +
+              'are recorded too. "Copy recent log" copies the latest entries; ' +
+              'they can include project names and folder paths.</div>' +
+            '<textarea class="wd-about-logText" id="wdAboutLogText" readonly ' +
+              'rows="8" aria-label="Recent log entries" hidden></textarea>' +
           '</div>' +
           '<div class="wd-about-section wd-about-linkList">' +
             '<div class="wd-about-sectionTitle">Links</div>' +
@@ -1106,6 +1191,9 @@
             '. It stays on this computer.';
         }
 
+        var recent = document.getElementById('wdAboutLogRecent');
+        if (recent) recent.onclick = function () { WD.copyRecentLog(recent); };
+
         var open = document.getElementById('wdAboutLogOpen');
         if (open) {
           open.onclick = function () {
@@ -1134,6 +1222,28 @@
       })
       .catch(function () { /* the panel is still useful without it */ });
   }
+
+  /* The latest log entries, onto the clipboard. Where the browser will not
+     write the clipboard they are put on screen, selected, to be copied by
+     hand. */
+  WD.copyRecentLog = function (button) {
+    var box = document.getElementById('wdAboutLogText');
+    var say = function (label) { button.textContent = label; };
+    var show = function (text) {
+      if (!box) return say('Could not copy');
+      box.value = text;
+      box.hidden = false;
+      box.select();
+      say('Press Ctrl+C to copy');
+    };
+    return WD.api('logs/recent').then(function (r) {
+      if (!r || !r.ok) return say((r && r.error) || 'Could not read the log');
+      if (!r.text) return say('The log is empty');
+      if (!navigator.clipboard) return show(r.text);
+      return navigator.clipboard.writeText(r.text).then(
+        function () { say('Copied'); }, function () { show(r.text); });
+    }).catch(function () { say('Could not read the log'); });
+  };
 
   WD.closeAbout = function () {
     var m = document.getElementById(WD_ABOUT_ID);

@@ -426,6 +426,15 @@ function _opQueuePosition(id) {
   return i < 0 ? 0 : i + 1;
 }
 
+/* A failed operation shows its reason on a card in the corner and nowhere
+   else, so it is written to the log beside the toasts. `typeof` for the probes
+   that slice the queue out on its own. */
+function _logOpFailure(op) {
+  if (typeof WD !== 'undefined' && WD.logNotice) {
+    WD.logNotice('error', op.title + ': ' + op.error);
+  }
+}
+
 function opEnqueue(spec) {
   const id = newOpId();
   const op = {
@@ -492,6 +501,7 @@ function opEnqueue(spec) {
       if (result && result.error) {
         op.status = 'failed';
         op.error = result.error;
+        _logOpFailure(op);
         op.finishedAt = Date.now();
         _deckRender();
         _scheduleOpRefresh();
@@ -525,6 +535,7 @@ function opEnqueue(spec) {
       op.status = stopped ? 'cancelled' : 'failed';
       op.stage = stopped ? 'Cancelled' : op.stage;
       op.error = stopped ? '' : ((err && err.message) || String(err) || 'Failed');
+      if (!stopped) _logOpFailure(op);
       op.finishedAt = Date.now();
       _deckRender();
       _scheduleOpRefresh();
