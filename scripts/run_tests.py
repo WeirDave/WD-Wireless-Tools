@@ -212,7 +212,10 @@ _BROWSER_WENT_AWAY = re.compile(
     r"NoSuchWindowError|NoSuchWindowException|no such window|target window already closed"
     r"|InvalidSessionIdException|invalid session id|session deleted because of page crash"
     r"|tab crashed|chrome not reachable|disconnected: not connected to DevTools"
-    r"|Failed to decode response from marionette|Tried to run command without establishing",
+    r"|Failed to decode response from marionette|Tried to run command without establishing"
+    #: Chrome and Edge on a busy runner: the driver gave up on the browser
+    #: itself, on a different page each time.
+    r"|Timed out receiving message from renderer",
     re.I)
 _SEPARATOR = re.compile(r"^={60,}\n", re.M)
 

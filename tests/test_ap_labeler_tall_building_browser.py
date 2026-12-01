@@ -82,7 +82,10 @@ class ATallBuilding(BrowserPagesHarness):
         # as a stale reference instead of "not there yet", and it failed this
         # module on two CI runs in a row; waiting means asking again.
         WebDriverWait(drv, 30, ignored_exceptions=(StaleElementReferenceException,)).until(
-            lambda d: d.find_elements(By.CSS_SELECTOR, "#arExampleBody tr"))
+            lambda d: d.find_elements(By.CSS_SELECTOR, "#arExampleBody tr")
+            #: And for the floor tabs the tests click, which can arrive after.
+            and len(d.find_elements(
+                By.CSS_SELECTOR, "#arFloorTabs .ar-floor-tab")) == FLOORS)
         time.sleep(0.5)
 
     def js(self, drv, script, *args):

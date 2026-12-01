@@ -40,6 +40,12 @@ WINDOW_GONE = failure("ERROR", "test_a", "selenium.common.exceptions.NoSuchWindo
 FIREFOX_STACK = failure("ERROR", "test_b", "selenium.common.exceptions.WebDriverException: "
                         "RemoteError@chrome://remote/content/shared/RemoteError.sys.mjs:8:8\n"
                         "NoSuchWindowError@chrome://remote/content/shared/webdriver/Errors.sys.mjs:781:5")
+RENDERER_SILENT = failure(
+    "ERROR", "test_e", "selenium.common.exceptions.TimeoutException: Message: "
+    "timeout: Timed out receiving message from renderer: -0.000")
+#: A wait of the test's own that ran out is about the page, and is a result.
+PAGE_WAIT = failure("ERROR", "test_f",
+                    "selenium.common.exceptions.TimeoutException: Message: ")
 WRONG = failure("FAIL", "test_c", "AssertionError: 'a' != 'b'")
 OTHER_ERROR = failure("ERROR", "test_d", "KeyError: 'floorPlans'")
 TAIL = f"{RULE}\nRan 3 tests in 1.0s\n\nFAILED (errors=1)\n"
@@ -52,6 +58,12 @@ class WhatCountsAsALostBrowser(unittest.TestCase):
 
     def test_firefoxs_own_stack_does_(self):
         self.assertTrue(run_tests.browser_went_away(FIREFOX_STACK + TAIL))
+
+    def test_a_renderer_that_stopped_answering_does_(self):
+        self.assertTrue(run_tests.browser_went_away(RENDERER_SILENT + TAIL))
+
+    def test_a_page_that_never_got_there_does_not(self):
+        self.assertFalse(run_tests.browser_went_away(PAGE_WAIT + TAIL))
 
     def test_several_lost_windows_together_do_(self):
         self.assertTrue(run_tests.browser_went_away(WINDOW_GONE + FIREFOX_STACK + TAIL))

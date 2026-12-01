@@ -366,8 +366,14 @@ class DroppedFileNamesTheReport(unittest.TestCase):
                     def named():
                         seen.append(driver.title)
                         return driver.title.endswith(SITE + " - v1")
-                    self.assertTrue(self._wait_until(named, 40),
-                                    "the site never reached the title; saw %r" % (seen[-1:],))
+                    if not self._wait_until(named, 40):
+                        #: Seen on a CI runner and not reproduced. The page's
+                        #: own reason says which step gave up.
+                        self.fail(
+                            "the site never reached the title; saw %r; the page "
+                            "says %r; it asked for %r"
+                            % (seen[-1:], driver.execute_script(PREVIEW_JS),
+                               [a for a, _ in _StubApi.calls]))
                     self.assertNotIn(stem_only, seen,
                                      "the report was named without its site on the way")
         finally:
