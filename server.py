@@ -215,6 +215,11 @@ _inflight = 0
 _NOT_WORK = ("/api/version", "/api/update/status", "/api/cloud/progress")
 _restarting = False
 
+# Set once anything has asked /api/version. After a restart, how long
+# _open_browser gives a waiting page to do that.
+_page_asked = threading.Event()
+RESTART_PAGE_WAIT_S = 8.0
+
 
 def _is_work(path: str) -> bool:
     return path.startswith("/api/") and path not in _NOT_WORK
@@ -2213,6 +2218,7 @@ def api_version():
     """Startup snapshot of versions.json + process metadata. The frontend
     polls this and shows a stale-code banner when the on-disk version
     differs from the running version (meaning code changed since startup)."""
+    _page_asked.set()
     on_disk = _on_disk_suite_version()
     startup = _STARTUP_VERSIONS.get("suite", "")
     return jsonify({
@@ -2564,7 +2570,17 @@ def api_cloud_progress():
 
 
 def _open_browser():
-    time.sleep(1.0)
+    """Open the app in the browser, unless a page is already waiting for it.
+
+    After a restart the page that asked for it polls /api/version and reloads
+    itself, so a tab opened here would be a second copy. Hearing nothing within
+    the wait means no page is coming back - it was closed, or it gave up while
+    packages installed - and one is opened after all."""
+    if os.environ.get(terminal_tab.RESTARTED_ENV) == "1":
+        if _page_asked.wait(RESTART_PAGE_WAIT_S):
+            return
+    else:
+        time.sleep(1.0)
     webbrowser.open(f"http://localhost:{PORT}/")
 
 

@@ -2678,7 +2678,10 @@ off with **Open the launcher in a Windows Terminal tab** in Settings → General
 
 **A restart from the app**, including the one that follows an update, runs in the
 tab or window the suite is already in. The screen is cleared and no new tab or
-window opens. This is the same on macOS.
+window opens. The page you restarted from reloads, so no new browser tab opens
+either. If no page of the suite looks for the restarted copy within a few
+seconds, because it was closed for example, one is opened. This is the same on
+macOS.
 
 On macOS, if Gatekeeper blocks the `.command` file, right-click it, choose
 **Open**, and confirm **Open**. Only needed once.

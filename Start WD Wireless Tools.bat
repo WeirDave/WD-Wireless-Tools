@@ -4,6 +4,9 @@ REM A launcher run from an open Command Prompt must not leave its variables
 REM behind there: a server started by hand afterwards would believe a launcher
 REM is waiting to restart it.
 setlocal
+REM Nor may it take them from whatever started it.
+set "WD_RESTART_IN_PLACE="
+set "WD_RESTARTED="
 cd /d "%~dp0"
 
 REM ---- Check for Python -------------------------------------------------------
@@ -64,6 +67,11 @@ if /i "%~1"=="--in-tab" (
 python -m tools.terminal_tab "%~f0"
 if not errorlevel 1 exit /b 0
 :launcher_ready
+REM WD_RESTART_IN_PLACE is set further down, so it is only here already when a
+REM restart jumped back. That is also true when an older copy of this file did
+REM the jumping, as on the restart that follows an update. The server is told,
+REM and leaves the browser to the page that is waiting for it.
+if defined WD_RESTART_IN_PLACE set "WD_RESTARTED=1"
 
 REM ---- Check for dependencies -------------------------------------------------
 REM Present is not current. tools.deps compares the installed versions with the

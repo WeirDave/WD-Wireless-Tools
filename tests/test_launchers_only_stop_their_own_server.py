@@ -81,6 +81,8 @@ class TheBatchLauncherTests(unittest.TestCase):
             "open(log, 'a').write('python server.py\\n')\n"
             "open(log, 'a').write('in-place=%s\\n'\n"
             "                     % os.environ.get('WD_RESTART_IN_PLACE'))\n"
+            "open(log, 'a').write('restarted=%s\\n'\n"
+            "                     % os.environ.get('WD_RESTARTED'))\n"
             "n = open(log).read().count('python server.py')\n"
             "if n <= int(os.environ['FAKE_RESTARTS']):\n"
             "    new = os.environ.get('FAKE_NEW_LAUNCHER')\n"
@@ -102,10 +104,12 @@ class TheBatchLauncherTests(unittest.TestCase):
         self.assertEqual(0, built.returncode, built.stdout + built.stderr)
 
     def _run(self, port=None, server_rc=0, relaunch_rc=1, restarts=0,
-             new_launcher=None, timeout=90):
+             new_launcher=None, timeout=90, inherited=None):
         env = dict(os.environ)
-        for name in ("PORT", "WD_RESTART_IN_PLACE", "FAKE_NEW_LAUNCHER"):
+        for name in ("PORT", "WD_RESTART_IN_PLACE", "WD_RESTARTED",
+                     "FAKE_NEW_LAUNCHER"):
             env.pop(name, None)
+        env.update(inherited or {})
         if port:
             env["PORT"] = str(port)
         if new_launcher:
@@ -170,6 +174,19 @@ class TheBatchLauncherTests(unittest.TestCase):
     def test_the_server_is_told_the_launcher_will_restart_it(self):
         _, lines = self._run(restarts=1)
         self.assertEqual(2, self._count(lines, "in-place=1"), lines)
+
+    def test_only_the_run_after_a_restart_is_called_one(self):
+        # Nothing in the jump itself says so, which is what lets a restart
+        # begun by an older launcher be recognised by the newer file.
+        _, lines = self._run(restarts=2)
+        self.assertEqual(
+            ["restarted=None", "restarted=1", "restarted=1"],
+            [l.strip() for l in lines if l.startswith("restarted=")], lines)
+
+    def test_a_first_start_takes_neither_from_what_started_it(self):
+        _, lines = self._run(inherited={"WD_RESTART_IN_PLACE": "1",
+                                        "WD_RESTARTED": "1"})
+        self.assertEqual(1, self._count(lines, "restarted=None"), lines)
 
     def test_a_restart_runs_the_launcher_an_update_put_there(self):
         updated = self.tmp / "updated.bat"
@@ -258,6 +275,7 @@ class TheCommandLauncherTests(unittest.TestCase):
             '  *tools.relaunch*) exit "${FAKE_RELAUNCH_RC:-1}" ;;\n'
             '  server.py)\n'
             '    echo "in-place=$WD_RESTART_IN_PLACE" >> "$FAKE_LOG"\n'
+            '    echo "restarted=$WD_RESTARTED" >> "$FAKE_LOG"\n'
             '    n=$(grep -c "^python3 server.py$" "$FAKE_LOG")\n'
             '    [ "$n" -le "${FAKE_RESTARTS:-0}" ] && exit 75 ;;\n'
             'esac\n'
@@ -285,6 +303,7 @@ class TheCommandLauncherTests(unittest.TestCase):
         env = dict(os.environ)
         env.pop("PORT", None)
         env.pop("WD_RESTART_IN_PLACE", None)
+        env.pop("WD_RESTARTED", None)
         if port:
             env["PORT"] = str(port)
         env.update(FAKE_LOG=str(self.log), BASH_ENV=str(self.tmp / "env.sh"),
@@ -329,6 +348,9 @@ class TheCommandLauncherTests(unittest.TestCase):
         self.assertEqual(0, r.returncode, r.stdout + r.stderr)
         self.assertEqual(3, lines.count("python3 server.py"), lines)
         self.assertEqual(3, lines.count("in-place=1"), lines)
+        self.assertEqual(
+            ["restarted=", "restarted=1", "restarted=1"],
+            [l for l in lines if l.startswith("restarted=")], lines)
         # The running copy is asked about once, by the first run only.
         self.assertEqual(1, len([l for l in lines if "tools.relaunch" in l]),
                          lines)

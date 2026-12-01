@@ -62,6 +62,9 @@ IN_TAB_FLAG = "--in-tab"
 # the tab was made for and the terminal's own settings allow it.
 RESTART_IN_PLACE_ENV = "WD_RESTART_IN_PLACE"
 RESTART_EXIT_CODE = 75
+# Set by a launcher on the run that follows a restart. The server then leaves
+# the browser to the page that is waiting for it.
+RESTARTED_ENV = "WD_RESTARTED"
 
 HANDED_OFF = 0
 RUN_HERE = 1

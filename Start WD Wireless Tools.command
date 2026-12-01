@@ -9,8 +9,12 @@ launcher="$PWD/$(basename "$0")"
 # server first: current, it opens a browser tab on it and there is nothing left
 # to do (0); nothing there, or older code, carries on to the usual replace (1);
 # older code that is mid-work is left alone (2). A restart from the app
-# (--restarted) has no running copy to ask about.
-if [ "$1" != "--restarted" ]; then
+# (--restarted) has no running copy to ask about, and the server is told, so it
+# leaves the browser to the page that is waiting for it.
+restarted=""
+if [ "$1" = "--restarted" ]; then
+    restarted=1
+else
     python3 -m tools.relaunch "${PORT:-8675}" 2>/dev/null
     relaunch_status=$?
     if [ "$relaunch_status" -eq 0 ]; then
@@ -56,7 +60,7 @@ run_server() {
 
     # The variable tells the server that a restart is this launcher's job: it
     # exits with 75, and the file now on disk is run again in this window.
-    WD_RESTART_IN_PLACE=1 python3 server.py
+    WD_RESTART_IN_PLACE=1 WD_RESTARTED="$restarted" python3 server.py
     if [ "$?" -eq 75 ]; then
         clear 2>/dev/null
         exec bash "$launcher" --restarted
