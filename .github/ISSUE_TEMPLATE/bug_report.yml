@@ -45,13 +45,16 @@ body:
       label: Which tool
       description: Which tool in the suite were you using?
       options:
+        - AP Labeler
+        - Capacity
         - Cloud Manager
+        - PlanTrim
+        - Prep
         - Quick Walls
         - Report
         - Scale
         - Squirrel (File Organizer)
         - Home / Suite Settings
-        - Hosted web version
     validations:
       required: true
 
@@ -59,20 +62,23 @@ body:
     id: diagnostics
     attributes:
       label: Diagnostics
-      description: Use the Copy Diagnostics button in the app menu to capture your environment info and paste it below.
+      description: >-
+        In the app, open the menu, then About & Updates, and under Diagnostics press
+        "Copy for GitHub report". Paste it below. It holds your versions and recent
+        errors with names, folder paths and addresses removed. This report is public,
+        so read it through before submitting. Do not attach the log file itself.
       options:
-        - label: I copied diagnostic info from the app
+        - label: I read what I pasted and it has nothing private in it
 
   - type: textarea
     id: environment
     attributes:
       label: Environment
-      description: Paste the diagnostic info copied from the app, or fill in manually.
+      description: Paste the "Copy for GitHub report" text here, or fill in manually.
       render: shell
       placeholder: |
         WD Wireless Tools v2.x.x
         Browser  : Chrome 128
         OS       : Windows 11
-        Running  : Local server / GitHub Pages
     validations:
       required: true

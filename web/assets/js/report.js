@@ -6625,8 +6625,9 @@
 
      Firefox 161 ships with that writer switched off again, and named pages
      print as asked: measured through its own print path, mixed orientations
-     and all. So the range is closed. 159 and 160 were not measured and are
-     treated as 158, which costs a choice rather than a cut-off page.
+     and all. So the range is closed. 160.0.1 turns pages too, but the user
+     agent does not say which 160 it is, and 159 and 160.0 were not measured:
+     all are treated as 158, which costs a choice rather than a cut-off page.
      `test_firefox_sheets_follow_the_dialog.py` compares this answer with what
      the running Firefox does, so a later version that changes its mind turns
      the suite red.

@@ -10,6 +10,7 @@ endpoints. Runs a tiny local Flask server and opens your default browser to it.
 
 No pywebview, no WebView2 — so none of the desktop-window headaches.
 """
+import getpass
 import hashlib
 import hmac
 import json
@@ -18,6 +19,7 @@ import re
 import shutil
 import tempfile
 import os
+import platform
 import subprocess
 import sys
 import threading
@@ -37,6 +39,7 @@ from tools.cloud_manager import (CloudManager, redact_urls,
 from tools.folder_organizer import FolderOrganizer
 from tools.rename_manager import RenameManager
 from tools.template_store import TemplateStore
+from tools import bug_report
 from tools import capacity_profiles
 from tools import cloud_realign
 from tools import housekeeping
@@ -1935,6 +1938,7 @@ def api_cloud(action):
         op_id = data.get("opId")
         try:
             result = fn(data)
+            _remember_names(result)
             _log_answered_error(action, result)
             return jsonify(result)
         finally:
@@ -2196,25 +2200,98 @@ def api_logs_notice():
     return jsonify({"ok": True})
 
 
-@app.route("/api/logs/recent", methods=["POST"])
-def api_logs_recent():
-    """The end of the log, for "Copy recent log" in About. Takes no arguments:
-    the path is the server's, so there is nothing to point elsewhere."""
-    target = applog.log_path()
+def _recent_log_text():
+    """The end of the log in whole lines; empty when there is no log yet."""
     try:
-        with open(target, "rb") as handle:
+        with open(applog.log_path(), "rb") as handle:
             handle.seek(0, os.SEEK_END)
             size = handle.tell()
             handle.seek(max(0, size - RECENT_LOG_BYTES))
             raw = handle.read()
     except FileNotFoundError:
-        return jsonify({"ok": True, "text": ""})
-    except OSError as exc:
-        return _route_failed(exc, ok_key=True)
+        return ""
     text = raw.decode("utf-8", errors="replace")
     if size > RECENT_LOG_BYTES:
         text = text.split("\n", 1)[-1]      # drop the line cut in half
-    return jsonify({"ok": True, "text": text})
+    return text
+
+
+@app.route("/api/logs/recent", methods=["POST"])
+def api_logs_recent():
+    """The end of the log, for "Copy recent log" in About. Takes no arguments:
+    the path is the server's, so there is nothing to point elsewhere."""
+    try:
+        return jsonify({"ok": True, "text": _recent_log_text()})
+    except OSError as exc:
+        return _route_failed(exc, ok_key=True)
+
+
+#: Names Cloud Manager has been told about this run, so that a bug report can
+#: take them out even where a message does not quote them.
+_NAME_KEYS = {"name", "projectName", "siteName", "cloudName", "localName",
+              "folder", "siteFolder", "owner", "currentUser"}
+MAX_SEEN_NAMES = 20000
+_seen_names = set()
+
+
+def _remember_names(value):
+    if isinstance(value, dict):
+        for key, item in value.items():
+            if key in _NAME_KEYS and isinstance(item, str):
+                if len(_seen_names) < MAX_SEEN_NAMES:
+                    _seen_names.add(item)
+            else:
+                _remember_names(item)
+    elif isinstance(value, list):
+        for item in value:
+            _remember_names(item)
+
+
+def _private_names():
+    """Everything this machine knows that a bug report must not carry: the
+    account and computer names, the site folders and projects on disk, and
+    whatever Cloud Manager has listed."""
+    names = set(_seen_names)
+    for read in (getpass.getuser, platform.node):
+        try:
+            names.add(read())
+        except Exception:
+            pass
+    folder = _project_folders()
+    for root in folder:
+        try:
+            for dirpath, dirs, files in os.walk(root):
+                names.update(dirs)
+                names.update(os.path.splitext(f)[0] for f in files
+                             if f.lower().endswith(".esx"))
+                if os.path.relpath(dirpath, root) != ".":
+                    dirs[:] = []
+                if len(names) > MAX_SEEN_NAMES:
+                    break
+            names.add(os.path.basename(os.path.normpath(root)))
+        except OSError:
+            pass
+    #: The suite's own words. A folder called "Cloud" or "Report" must not
+    #: blank them out of every message.
+    own = {"cloud", "local", "report", "reports", "tools", "projects",
+           "documents", "design", "survey", "floor", "plans"}
+    return {n for n in names if n and n.strip().lower() not in own}
+
+
+@app.route("/api/logs/report", methods=["POST"])
+def api_logs_report():
+    """Versions and recent errors with private details removed, to paste into
+    a public bug report. The page shows it before anything is posted."""
+    try:
+        log = _recent_log_text()
+    except OSError as exc:
+        return _route_failed(exc, ok_key=True)
+    facts = {"WD Wireless Tools": _STARTUP_VERSIONS.get("suite", "unknown")}
+    facts.update({k: v for k, v in _STARTUP_VERSIONS.items() if k != "suite"})
+    facts["System"] = "%s %s" % (platform.system(), platform.release())
+    facts["Python"] = platform.python_version()
+    return jsonify({"ok": True,
+                    "text": bug_report.build(log, facts, _private_names())})
 
 
 @app.route("/api/version", methods=["GET"])

@@ -1131,10 +1131,17 @@
                 'id="wdAboutLogCopy" hidden>Copy path</button>' +
               '<button class="btn btn-sm wd-about-logRecent" type="button" ' +
                 'id="wdAboutLogRecent">Copy recent log</button>' +
+              '<button class="btn btn-sm wd-about-logReport" type="button" ' +
+                'id="wdAboutLogReport">Copy for GitHub report</button>' +
             '</div>' +
             '<div class="wd-about-logHint" id="wdAboutLogHint">Errors and ' +
               'on-screen warnings are written here. It stays on this computer ' +
               'and can name projects and folders.</div>' +
+            '<div class="wd-about-logHint" id="wdAboutReportNote" hidden>' +
+              'Names, folder paths and addresses are removed. GitHub reports ' +
+              'are public, so read it through before posting. ' +
+              '<a href="' + WD.BUG_REPORT_URL + '" target="_blank" ' +
+                'rel="noopener">Open a GitHub bug report</a></div>' +
             '<textarea class="wd-about-logText" id="wdAboutLogText" readonly ' +
               'rows="8" aria-label="Recent log entries" hidden></textarea>' +
           '</div>' +
@@ -1209,6 +1216,9 @@
         var recent = document.getElementById('wdAboutLogRecent');
         if (recent) recent.onclick = function () { WD.copyRecentLog(recent); };
 
+        var report = document.getElementById('wdAboutLogReport');
+        if (report) report.onclick = function () { WD.copyBugReport(report); };
+
         var open = document.getElementById('wdAboutLogOpen');
         if (open) {
           open.onclick = function () {
@@ -1238,6 +1248,30 @@
       .catch(function () { /* the panel is still useful without it */ });
   }
 
+  WD.BUG_REPORT_URL = 'https://github.com/WeirDave/WD-Wireless-Tools/issues/new' +
+    '?template=bug_report.yml';
+
+  /* The version of the log that can be posted publicly. It is always put on
+     screen as well as copied: the removal is done by rules, and the person
+     posting it is the last check on what goes out. Nothing is sent anywhere
+     from here, and nothing is put in the address of the GitHub link. */
+  WD.copyBugReport = function (button) {
+    var box = document.getElementById('wdAboutLogText');
+    var note = document.getElementById('wdAboutReportNote');
+    var say = function (label) { button.textContent = label; };
+    return WD.api('logs/report').then(function (r) {
+      if (!r || !r.ok) return say((r && r.error) || 'Could not read the log');
+      var text = r.text + '\nBrowser: ' + navigator.userAgent +
+        '\nPage: ' + window.location.pathname;
+      if (note) note.hidden = false;
+      if (box) { box.value = text; box.hidden = false; box.select(); }
+      if (!navigator.clipboard) return say('Press Ctrl+C to copy');
+      return navigator.clipboard.writeText(text).then(
+        function () { say('Copied'); },
+        function () { say('Press Ctrl+C to copy'); });
+    }).catch(function () { say('Could not read the log'); });
+  };
+
   /* The latest log entries, onto the clipboard. Where the browser will not
      write the clipboard they are put on screen, selected, to be copied by
      hand. */
@@ -1246,6 +1280,8 @@
     var say = function (label) { button.textContent = label; };
     var show = function (text) {
       if (!box) return say('Could not copy');
+      var note = document.getElementById('wdAboutReportNote');
+      if (note) note.hidden = true;      // this one is not cleaned up
       box.value = text;
       box.hidden = false;
       box.select();

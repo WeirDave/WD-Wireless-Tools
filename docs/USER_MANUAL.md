@@ -1754,7 +1754,7 @@ AP name on that floor is 44 characters or fewer.
 A document mixing portrait and landscape prints correctly in Chrome, Edge and
 Firefox 161 or later — each page gets the sheet it asked for.
 
-**Firefox 158 to 160 cannot do that.** Its PDF writer puts every sheet on the
+**In Firefox 158 to 160 the report does not do that.** Firefox 158's PDF writer puts every sheet on the
 paper the print dialog names and ignores a page's own size, so the report does
 not ask for one there: the whole document is one orientation, and choosing
 **Portrait** or **Landscape** on any page applies to every page. Set
@@ -2939,10 +2939,13 @@ in a panel over your work.
 For a bug you can reproduce, or a focused feature request, use **Menu → Report
 a Bug on GitHub** or
 [open an issue](https://github.com/WeirDave/WD-Wireless-Tools/issues/new).
-**Menu → Copy Diagnostics** copies your suite and tool versions, browser and
-screen size, ready to paste. Then add your Windows or macOS version, the steps
-that reproduce the problem, and what you expected against what happened, with
-the exact error text.
+
+**Menu → About & Updates → Diagnostics → Copy for GitHub report** copies your
+versions, system, browser and recent warnings and errors, with folder paths,
+project and site names, email addresses and ids removed. It is shown on screen
+as well: read it through, because a name the tool has never been told about can
+get through. Paste it into the report, then add the steps that reproduce the
+problem and what you expected against what happened.
 
 GitHub issues are public. **Do not attach** client `.esx` files, the log file,
 credentials, anything from `~/.wd_wireless_tools/`, or screenshots showing

@@ -152,7 +152,12 @@ class EverySheetIsThePaperItsPageAskedFor(unittest.TestCase):
         time.sleep(1.2)
         driver.set_script_timeout(60)
         driver.execute_async_script(DROP_JS, self.b64, "Sample.esx")
+        #: This measures per-page turning, and is only reached in a browser
+        #: that can do it. Report plays safe on some versions that can -
+        #: Firefox 160 - so the per-page path is asked for outright. Which
+        #: versions Report itself chooses it on is held elsewhere.
         driver.execute_script(
+            "window.repSheetsFollowDialog = false; markSheetPolicy();"
             "selectReport('placement'); goStage('review');" + setup)
         # Wait for the five pages instead of a fixed pause: a slow runner
         # printed an empty report (0 pages asked) and failed on that alone.
