@@ -596,13 +596,9 @@ assert(JSON.stringify(restored2) === before, 'restore is independent of record o
                 self.assertRegex(value, r"^\d+(?:\.\d+)+$")
 
     def test_public_documentation_uses_current_versions_and_report_status(self):
-        versions = json.loads((ROOT / "web" / "assets" / "versions.json").read_text(encoding="utf-8"))
+        # The version numbers are held by
+        # test_versions_are_written_from_one_place.py.
         readme = (ROOT / "README.md").read_text(encoding="utf-8")
-        self.assertIn(f"WIRELESS TOOLS  v{versions['suite']}", readme)
-        for tool in ("cloud", "walls", "report", "scale", "squirrel", "plantrim",
-                     "aprename", "capacity", "prep"):
-            with self.subTest(tool=tool):
-                self.assertIn(f"v{versions[tool]}", readme)
         # Nine since v2.213.0 and the RF Design Review; eight since v2.153.0,
         # when the Change / Audit report stopped being
         # the one card the gallery would not open. The count and the card are

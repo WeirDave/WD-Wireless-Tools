@@ -215,9 +215,8 @@ tiles are **User Guide** (this guide) and **Settings**.
   **Copy Diagnostics** (version details to paste into a bug report) and
   **Report a Bug on GitHub**.
 
-**Each tool shows two version numbers** in its title bar: the tool's own (for
-example Report v2.67.1) and, smaller, the suite's (suite v2.203.0). They are
-different numbers. Release notes name both, so check which one a note is
+**Each tool shows two version numbers** in its title bar: the tool's own and,
+smaller, the suite's, marked "suite". They are different numbers. Release notes name both, so check which one a note is
 talking about.
 
 The **Dark / Light** button at the top right switches the theme on every page

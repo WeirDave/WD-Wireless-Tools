@@ -47,7 +47,7 @@
     "test_report_descriptions.py": 2,
     "test_report_sticky_options.py": 9,
     "test_segment_grid.py": 1,
-    "test_server_and_assets.py": 16,
+    "test_server_and_assets.py": 13,
     "test_settings_backup.py": 2,
     "test_settings_registry.py": 1,
     "test_share_recipients.py": 4,

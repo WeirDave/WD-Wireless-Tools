@@ -163,10 +163,13 @@ sessions' direct pushes.
    `WD.applyVersions()`. **Take the number from `origin/main`**, not from your
    checkout: two sessions have independently written the same number, git saw
    identical bytes, and nothing flagged it.
-2. **Update `README.md` by hand**: the `WIRELESS TOOLS  vX.X.X` banner, and the
-   version badge of **every tool you touched**.
-   `tests/test_server_and_assets.py::test_public_documentation_uses_current_versions_and_report_status`
-   enforces it. The landing page deliberately quotes no version.
+2. **Run `python scripts/stamp_versions.py`.** `versions.json` is the only
+   place a current version is typed: pages read it when they load, and the
+   script writes README's banner and tool cards from it. Never type a version
+   into a page or a document - refer to "the version in About" instead. A new
+   tool needs a README card and a line in `TOOL_CARDS`.
+   `tests/test_versions_are_written_from_one_place.py` enforces it. Numbers
+   that say when something changed are history and stay as written.
 3. **`git add` new files, then run the suite.** Several tests ask
    `git ls-files` what exists - including the rule-zero scan - so an unstaged
    file is invisible locally and read by CI. v2.136.0 went out red that way;

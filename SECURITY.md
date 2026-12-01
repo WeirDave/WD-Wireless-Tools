@@ -12,7 +12,7 @@ Please include:
 
 - What the vulnerability is and where it lives (file / feature / version).
 - Steps to reproduce, or a minimal proof of concept.
-- The suite version shown in the app footer (e.g. `v2.2.0`).
+- The suite version, shown as "Installed" in the app's About window.
 
 You'll get an acknowledgment as soon as it's seen. Confirmed issues are patched on a priority basis and credited in the release notes unless you ask otherwise.
 
