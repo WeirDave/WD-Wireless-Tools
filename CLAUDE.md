@@ -885,8 +885,10 @@ Traps:
   `apNotesPages(...)` **in its return expression**
   (`tests/test_ap_notes_last.py`), because the section is unbounded.
 
-- **Per-page orientation works in Chrome and Edge, and Firefox up to 157, and
-  not in Firefox 158+.** Named `@page` rules in `web/assets/wd-tools.css` turn
+- **Per-page orientation works in Chrome and Edge, Firefox up to 157 and from
+  161, and not in Firefox 158 to 160.** 161 switched the writer below off again;
+  `sheetsFollowTheDialog()` is a closed range, and a test compares it with the
+  running Firefox through its own print path. Named `@page` rules in `web/assets/wd-tools.css` turn
   single sheets. Firefox 158 switched on a Skia PDF writer
   (`print.experimental.skpdf`) that gives every sheet the paper the print
   dialog names and ignores `@page` size entirely - Save to PDF included - so a

@@ -66,7 +66,7 @@ let code = '';
  'function segmentedFloorWantsLandscape(', 'function keyPlanHeightIn(', 'function footerBelowIn(',
  'function resizeSegmentsForPrint('].forEach(s => { code += fn(s); });
 // sheetsFollowTheDialog reads the browser it is in; these are the per-page
-// path, which is every browser but Firefox 158 and later.
+// path, which is every browser but Firefox 158 to 160.
 var window = {};
 var navigator = { userAgent: 'node' };
 eval(code);

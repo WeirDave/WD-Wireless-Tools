@@ -7548,7 +7548,7 @@ body.wd-has-stale-banner { padding-top: 52px; }
      the rule is skipped and the behaviour is what it was. */
   html:has(.rep-oriented) { page: placementPortrait; }
 
-  /* Firefox 158 and later writes every sheet at the size the print dialog
+  /* Firefox 158 to 160 writes every sheet at the size the print dialog
      names and ignores @page size, so a page laid out landscape on a portrait
      sheet is cut off at the right (report.js, sheetsFollowTheDialog). There the
      report does not ask for a size at all: no named pages, so the layout is the

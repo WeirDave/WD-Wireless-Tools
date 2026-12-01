@@ -622,7 +622,8 @@
     return '<p><b>This version of Firefox prints every sheet the same way round.</b> '
       + 'Set <b>Orientation</b> in the print dialog to match the report: '
       + '<b>Portrait</b> unless <b>Landscape</b> is chosen on a page, which turns '
-      + 'every page. Turning pages one at a time works in Chrome and Edge.</p>';
+      + 'every page. Turning pages one at a time works in Chrome, Edge and '
+      + 'Firefox 161 or later.</p>';
   }
 
   function renderFilenamePreview() {
@@ -6603,7 +6604,7 @@
     return (map && map[pageKey]) || 'auto';
   }
 
-  /* Firefox 158 and later cannot turn one sheet and not the next.
+  /* Firefox 158 to 160 cannot turn one sheet and not the next.
 
      Its PDF writer (print.experimental.skpdf, on by default from 158) puts
      every sheet on the paper the print dialog names and ignores @page size,
@@ -6622,12 +6623,21 @@
      below switches them off), and the print dialog's Orientation decides the
      paper. The layout can then never be wider than the sheet it lands on.
 
+     Firefox 161 ships with that writer switched off again, and named pages
+     print as asked: measured through its own print path, mixed orientations
+     and all. So the range is closed. 159 and 160 were not measured and are
+     treated as 158, which costs a choice rather than a cut-off page.
+     `test_firefox_sheets_follow_the_dialog.py` compares this answer with what
+     the running Firefox does, so a later version that changes its mind turns
+     the suite red.
+
      The override exists for tests, which need this path in a browser that is
-     not Firefox, and for Firefox 158+ when its fix lands. */
+     not one of those. */
   function sheetsFollowTheDialog() {
     if (typeof window.repSheetsFollowDialog === 'boolean') return window.repSheetsFollowDialog;
     var m = /\bFirefox\/(\d+)/.exec((navigator && navigator.userAgent) || '');
-    return !!m && parseInt(m[1], 10) >= 158;
+    var version = m ? parseInt(m[1], 10) : 0;
+    return version >= 158 && version < 161;
   }
   window.sheetsFollowTheDialog = sheetsFollowTheDialog;
 
@@ -6753,7 +6763,7 @@
       +   ' data-action="call" data-fn="matchAllPageOrient" data-arg="' + WD.escAttr(fpId) + '"'
       +   ' title="Give every page in this report the orientation this one is using.'
       +   ' Mixing portrait and landscape in one document works in Chrome and'
-      +   ' Edge; Firefox 158 and later prints every sheet the same way round.'
+      +   ' Edge, and in Firefox except 158 to 160, which print one way round.'
       +   ' Use this to put the whole report one way round.">'
       +   'Match all pages</button>'
       + '</div>';

@@ -1112,12 +1112,9 @@
               '<button class="btn btn-sm wd-about-logRecent" type="button" ' +
                 'id="wdAboutLogRecent">Copy recent log</button>' +
             '</div>' +
-            '<div class="wd-about-logHint" id="wdAboutLogHint">Errors are ' +
-              'written here, including ones that only appear in the terminal ' +
-              'window. It stays on this computer.</div>' +
-            '<div class="wd-about-logHint">Errors and warnings shown on screen ' +
-              'are recorded too. "Copy recent log" copies the latest entries; ' +
-              'they can include project names and folder paths.</div>' +
+            '<div class="wd-about-logHint" id="wdAboutLogHint">Errors and ' +
+              'on-screen warnings are written here. It stays on this computer ' +
+              'and can name projects and folders.</div>' +
             '<textarea class="wd-about-logText" id="wdAboutLogText" readonly ' +
               'rows="8" aria-label="Recent log entries" hidden></textarea>' +
           '</div>' +
@@ -1184,11 +1181,9 @@
         if (hint && d.logRetentionDays) {
           var mb = Math.round((d.logMaxBytes || 0) / 1000000);
           hint.textContent =
-            'Errors are written here, including ones that only appear in the ' +
-            'terminal window — it is kept across restarts. The last ' +
-            d.logRetentionDays + ' days are retained' +
-            (mb ? ', never more than ' + mb + ' MB in total' : '') +
-            '. It stays on this computer.';
+            'Errors and on-screen warnings, kept ' + d.logRetentionDays +
+            ' days' + (mb ? ' and ' + mb + ' MB at most' : '') +
+            '. It stays on this computer and can name projects and folders.';
         }
 
         var recent = document.getElementById('wdAboutLogRecent');

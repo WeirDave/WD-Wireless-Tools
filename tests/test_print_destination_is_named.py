@@ -55,7 +55,7 @@ class TheHintSaysWhichDestinationKeepsTheName(unittest.TestCase):
         global.document = {
           getElementById: (id) => (ids.indexOf(id) > -1 ? host : null),
         };
-        // The note about sheet sizes belongs to Firefox 158 and later; this
+        // The note about sheet sizes belongs to Firefox 158 to 160; this
         // is the text every other browser reads.
         var window = {};
         var navigator = { userAgent: 'node' };

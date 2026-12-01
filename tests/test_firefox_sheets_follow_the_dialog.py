@@ -3,6 +3,9 @@
 Reported as: AP Placement Map reports coming out landscape with the whole
 right-hand side cut off, saving to PDF from Firefox.
 
+Firefox 161 switched the writer described here off again, so Report's rule now
+covers 158 to 160, and one test compares that rule with the running Firefox.
+
 Firefox 158 turned on a new PDF writer (``print.experimental.skpdf``). It puts
 every sheet on the paper the print dialog names and ignores ``@page`` size,
 named pages included. A page laid out landscape - the width a named landscape
@@ -92,6 +95,13 @@ try {
 } catch (e) { done('error ' + e); }
 """
 
+#: Two named pages, landscape then portrait.
+TWO_NAMED_SHEETS = (
+    "<style>@page land{size:A4 landscape}@page port{size:A4 portrait}"
+    ".l{page:land;break-after:page;height:100px}"
+    ".p{page:port;break-after:page;height:100px}</style>"
+    "<div class=l>L</div><div class=p>P</div>")
+
 #: The right margin is 0.4in. A rule that stops inside it is on the sheet; one
 #: that reaches the edge has been cut off.
 MARGIN_PT = 0.3 * 72
@@ -114,8 +124,9 @@ class _Rig(unittest.TestCase):
         threading.Thread(target=cls.httpd.serve_forever, daemon=True).start()
         cls.url = "http://127.0.0.1:%d/report.html" % cls.port
 
-    def _open(self, driver, setup):
-        """The Placement Map open, the policy forced on, then ``setup``."""
+    def _open(self, driver, setup, force=True):
+        """The Placement Map open, the policy forced on unless ``force`` is
+        false, then ``setup``."""
         driver.get(self.url)
         # Ready when the page can do the work, not after a fixed pause: a
         # loaded runner is slow to get here and the pause was a guess.
@@ -129,7 +140,8 @@ class _Rig(unittest.TestCase):
         else:
             self.fail("the Report page never finished loading")
         driver.set_script_timeout(60)
-        driver.execute_script("window.repSheetsFollowDialog = true;")
+        if force:
+            driver.execute_script("window.repSheetsFollowDialog = true;")
         driver.execute_async_script(DROP_JS, self.b64, "Sample.esx")
         driver.execute_script(
             "selectReport('placement'); goStage('review');")
@@ -253,6 +265,43 @@ class FirefoxSaveToPdfIsNotCutOff(_Rig):
             except Exception:
                 time.sleep(0.25)
         self.fail("Firefox wrote no readable PDF")
+
+    def test_the_reports_answer_matches_what_this_firefox_does(self):
+        """The rule reads a version number. This asks the browser itself, by
+        its own print path, so a Firefox that changes either way is caught
+        rather than skipped."""
+        driver = self._firefox()
+        try:
+            driver.set_script_timeout(60)
+            driver.get("data:text/html;base64," + base64.b64encode(
+                TWO_NAMED_SHEETS.encode()).decode("ascii"))
+            doc = self._save_to_pdf(driver, "reference.pdf", 0)
+            turns_pages = [p.rect.width > p.rect.height for p in doc] == [True, False]
+            doc.close()
+            asked = self._open(driver, "", force=False)
+            follows = driver.execute_script("return sheetsFollowTheDialog();")
+            version = driver.capabilities.get("browserVersion")
+            self.assertEqual(
+                follows, not turns_pages,
+                "Firefox %s %s named page sizes and Report assumes otherwise"
+                % (version, "honours" if turns_pages else "ignores"))
+            if not turns_pages:
+                return
+            asked = driver.execute_script(
+                "setPageOrient('placement:floor-0','portrait');"
+                "matchAllPageOrient('placement:floor-0');"
+                "setPageOrient('cover','landscape');" + KEYED_JS)
+            doc = self._save_to_pdf(driver, "mixed.pdf", 0)
+            sheets = "".join("L" if p.rect.width > p.rect.height else "P"
+                             for p in doc)
+            self.assertEqual("LPPPP", asked)
+            self.assertEqual(asked, sheets)
+            for page in list(doc)[1:]:
+                edge = self._heading_rule_right_edge(page)
+                self.assertGreater(edge, 0, "no heading rule was found")
+                self.assertLess(edge, page.rect.width - MARGIN_PT)
+        finally:
+            _browsers.shut_down(driver)
 
     @staticmethod
     def _heading_rule_right_edge(page):

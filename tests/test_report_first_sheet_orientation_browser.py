@@ -33,7 +33,8 @@ by BiDi's ``browsingContext.print`` alike - so every report failed here as
 ``PPPPP`` for pages asking for ``LLLLL``, whatever the page did. Before
 measuring a browser the test prints a reference document with one landscape
 and one portrait sheet and measures nothing in a browser that cannot draw
-them. The check still runs wherever the print path honours ``@page``.
+them. The check still runs wherever the print path honours ``@page``, which
+Firefox does again from 161.
 """
 from __future__ import annotations
 
@@ -174,7 +175,7 @@ class EverySheetIsThePaperItsPageAskedFor(unittest.TestCase):
                 continue
             try:
                 if not self._honours_css_page_size(driver):
-                    # Not a WebDriver quirk: Firefox 158+ ignores @page size
+                    # Not a WebDriver quirk: Firefox 158-160 ignore @page size
                     # in its own Save to PDF as well. That path is measured by
                     # test_firefox_sheets_follow_the_dialog.
                     print("%s: print ignores CSS paper sizes; per-page "
