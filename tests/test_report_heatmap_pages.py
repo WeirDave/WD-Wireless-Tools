@@ -276,6 +276,77 @@ class ThePagesPrintAfterTheirFloor(ReportCase):
         """)
 
 
+class EveryReportOffersThem(ReportCase):
+    """Heat map pages are an option of every report, not of AP Installation
+    alone. Each report renders them, and they come before the reference and
+    notes pages that close it."""
+
+    def test_every_report_has_the_option_and_its_button(self):
+        self.run_block(r"""
+          open();
+          const R = E('REPORTS');
+          Object.keys(R).forEach(function (key) {
+            const ids = R[key].sidebar.map(function (o) { return o.id; });
+            const on = ids.indexOf('heatmaps'), btn = ids.indexOf('_heatmapSetup');
+            check(key + ' offers heat map pages', on !== -1);
+            check(key + ' has the images button right after it', btn === on + 1);
+            check(key + ' has it once', ids.lastIndexOf('heatmaps') === on);
+            ['compassRef', 'apNotes'].forEach(function (later) {
+              const at = ids.indexOf(later);
+              if (at !== -1) check(key + ' lists it before ' + later, on < at);
+            });
+          });
+        """)
+
+    def test_every_report_prints_the_page_and_none_with_it_off(self):
+        self.run_block(FIXTURE + r"""
+          const R = E('REPORTS');
+          // The audit prints only once an earlier file is chosen; the open
+          // project stands in for it.
+          E('(function () { baseline = proj; baselineName = "Earlier Sample.esx"; })')();
+          const reached = [];
+          Object.keys(R).forEach(function (key) {
+            const opts = { inclOmni: true, inclDirectional: true, heatmaps: true, apNotes: 'always' };
+            const html = render(key, opts);
+            const heat = html.indexOf('Ground Sample — Heat map');
+            reached.push(key);
+            check(key + ' prints the heat map page', heat > 0);
+            check(key + ' prints the exported image', html.indexOf('src="blob:heat-a"') > 0);
+            check(key + ' prints it once',
+                  (html.match(/<h2 class="rep-floor-title">[^<]*Heat map/g) || []).length === 1);
+            const notes = html.indexOf('rep-apnotes');
+            if (notes > 0) check(key + ' prints it before the AP notes pages', heat < notes);
+            const off = render(key, Object.assign({}, opts, { heatmaps: false }));
+            check(key + ' prints none with the option off', off.indexOf('blob:heat-a') < 0);
+          });
+          check('every report was rendered: ' + reached.join(','), reached.length === Object.keys(R).length);
+        """)
+
+
+    def test_an_image_that_arrives_later_redraws_whichever_report_is_open(self):
+        """Images load after the first render, so the page shows "Loading" and
+        is drawn again when the image comes. That redraw once happened in AP
+        Installation only, and every other report kept the placeholder."""
+        self.run_block(r"""
+          open();
+          const R = E('REPORTS');
+          for (const key of Object.keys(R)) {
+            let drawn = 0;
+            E('(function (k) { currentReportId = k; currentOpts = { heatmaps: true }; '
+              + 'currentStage = "review"; })')(key);
+            E('(function (f) { window.renderReport = f; })')(function () { drawn++; });
+            E('heatmapArrived')();
+            await new Promise(function (ok) { setTimeout(ok, 5); });
+            eq(key + ' is drawn again when its image arrives', drawn, 1);
+          }
+          E('(function () { currentReportId = "summary"; currentOpts = { heatmaps: false }; })')();
+          let idle = 0;
+          E('(function (f) { window.renderReport = f; })')(function () { idle++; });
+          E('heatmapArrived')();
+          await new Promise(function (ok) { setTimeout(ok, 5); });
+          eq('a report with the option off is left alone', idle, 0);
+        """)
+
 class TheChooserReachesItsHandlers(ReportCase):
     def test_suggestions_go_to_the_longest_floor_name_and_skip_ties_and_saved_floors(self):
         self.run_block(r"""

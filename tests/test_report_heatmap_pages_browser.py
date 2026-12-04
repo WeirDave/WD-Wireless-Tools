@@ -120,17 +120,17 @@ class TheHeatMapPagePrintsOnOneSheet(unittest.TestCase):
         threading.Thread(target=cls.httpd.serve_forever, daemon=True).start()
         cls.url = "http://127.0.0.1:%d/report.html" % cls.httpd.server_address[1]
 
-    def _render(self, driver, heatmaps):
+    def _render(self, driver, heatmaps, report):
         driver.get(self.url)
         time.sleep(1.2)
         driver.set_script_timeout(60)
         driver.execute_async_script(DROP_JS, self.b64, "Sample.esx")
         driver.execute_script(
             "window.repSheetsFollowDialog = false; markSheetPolicy();"
-            "selectReport('location');"
+            "selectReport(arguments[1]);"
             "var box = document.querySelector('input[data-opt-id=\"heatmaps\"]');"
             "if (box.checked !== arguments[0]) box.click();"
-            "goStage('review');", heatmaps)
+            "goStage('review');", heatmaps, report)
         deadline = time.time() + 30
         shots = []
         while heatmaps and time.time() < deadline:
@@ -143,9 +143,13 @@ class TheHeatMapPagePrintsOnOneSheet(unittest.TestCase):
         return shots, orientations(base64.b64decode(driver.print_page(PrintOptions())))
 
     def test_the_heat_map_page_is_one_whole_sheet(self):
-        """Several of this report's keyed pages share a sheet, so the measure
-        is the difference: the same report with the heat map turned on prints
-        exactly one more sheet, and it is the one the page asked for."""
+        """Several of a report's keyed pages share a sheet, so the measure is
+        the difference: the same report with the heat map turned on prints
+        exactly one more sheet, and it is the one the page asked for.
+
+        AP Installation fits its plan pages itself; the Site Summary Sheet
+        prints no plan of its own, so its heat map page is fitted by the
+        render that every report shares."""
         started = 0
         for kind, binary in _browsers.triple():
             driver = _sheets()._driver(kind, binary)
@@ -153,29 +157,30 @@ class TheHeatMapPagePrintsOnOneSheet(unittest.TestCase):
                 continue
             started += 1
             try:
-                with self.subTest(browser=kind):
-                    none, before = self._render(driver, False)
-                    self.assertEqual(none, [], "nothing prints with the option off")
-                    shots, after = self._render(driver, True)
-                    self.assertEqual(len(shots), 1, "one floor carries one heat map: %r" % shots)
-                    shot = shots[0]
-                    self.assertTrue(shot["complete"] and shot["natural"] == 1800, shot)
-                    self.assertGreater(shot["w"], 200, shot)
-                    self.assertTrue(shot["inside"], "the image overflows its page: %r" % shot)
-                    self.assertEqual(
-                        len(after), len(before) + 1,
-                        "%s printed %s without and %s with one heat map page"
-                        % (kind, before, after))
-                    asked = driver.execute_script(
-                        "var p = document.querySelector('#reportCanvas [data-page-key^=\"heatmap-\"]');"
-                        "return p && p.classList.contains('is-landscape') ? 'L' : 'P';")
-                    self.assertEqual(asked, "L", "a wide heat map asks for a landscape sheet")
-                    if _sheets()._honours_css_page_size(driver):
-                        added = [after[:i] + after[i + 1:] for i in range(len(after))
-                                 if after[i] == "L"]
-                        self.assertIn(before, added,
-                                      "%s: the added sheet is not a landscape one (%s -> %s)"
-                                      % (kind, before, after))
+                for report in ("location", "summary"):
+                  with self.subTest(browser=kind, report=report):
+                      none, before = self._render(driver, False, report)
+                      self.assertEqual(none, [], "nothing prints with the option off")
+                      shots, after = self._render(driver, True, report)
+                      self.assertEqual(len(shots), 1, "one floor carries one heat map: %r" % shots)
+                      shot = shots[0]
+                      self.assertTrue(shot["complete"] and shot["natural"] == 1800, shot)
+                      self.assertGreater(shot["w"], 200, shot)
+                      self.assertTrue(shot["inside"], "the image overflows its page: %r" % shot)
+                      self.assertEqual(
+                          len(after), len(before) + 1,
+                          "%s printed %s without and %s with one heat map page"
+                          % (kind, before, after))
+                      asked = driver.execute_script(
+                          "var p = document.querySelector('#reportCanvas [data-page-key^=\"heatmap-\"]');"
+                          "return p && p.classList.contains('is-landscape') ? 'L' : 'P';")
+                      self.assertEqual(asked, "L", "a wide heat map asks for a landscape sheet")
+                      if _sheets()._honours_css_page_size(driver):
+                          added = [after[:i] + after[i + 1:] for i in range(len(after))
+                                   if after[i] == "L"]
+                          self.assertIn(before, added,
+                                        "%s: the added sheet is not a landscape one (%s -> %s)"
+                                        % (kind, before, after))
             finally:
                 _browsers.shut_down(driver)
         if not started:

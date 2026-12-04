@@ -91,6 +91,7 @@ function renderAimMiniMap() { return ''; }
 function wantsCompassRef() { return false; }
 function renderCompassReferencePage() { return ''; }
 function apNotesPages() { return ''; }
+function heatmapSection() { return ''; }
 function floorPlanImageUrl() { return ''; }
 function buildingNameFor() { return 'Building 1'; }
 // What the installation table now asks of the radios: the live ones, spelled

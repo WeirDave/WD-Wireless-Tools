@@ -38,6 +38,7 @@ if (a < 0 || b < 0) throw new Error('the BOM renderer moved');
 const WD = { esc: s => String(s), escAttr: s => String(s) };
 const REPORT_FOOTER = '';
 function apNotesPages() { return ''; }
+function heatmapSection() { return ''; }
 function renderAntennaTable() { return '<table></table>'; }
 function collectUsedAntennas() { return []; }
 function drIsLiveWifi(r) {

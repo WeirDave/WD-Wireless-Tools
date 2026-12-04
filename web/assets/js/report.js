@@ -3724,7 +3724,7 @@
     _hmRedraw = setTimeout(function () {
       _hmRedraw = null;
       if (_hmDraft) renderHeatmapChooser();
-      if (!(currentReportId === 'location' && currentOpts.heatmaps)) return;
+      if (!currentOpts.heatmaps) return;
       configureDirty = true;
       if (currentStage === 'review') {
         window.renderReport();
@@ -3767,6 +3767,33 @@
     });
     return out;
   }
+
+  /* Every report but AP Installation prints its heat maps together, floor by
+     floor in the report's floor order, after its own pages and before the
+     reference and notes pages that close it. AP Installation puts each one
+     after that floor's table instead (renderApLocationReport). */
+  function heatmapSection(opts) {
+    if (!opts || !opts.heatmaps) return '';
+    var inScope = {};
+    floorsInScope().forEach(function (x) { inScope[x.fp.id] = true; });
+    return sortedFloorOrder({}).filter(function (fp) { return inScope[fp.id]; })
+      .map(function (fp) { return renderHeatmapPages(fp, opts); }).join('');
+  }
+
+  /* The two sidebar entries, the same in every report but for where the
+     pages land. */
+  function heatmapOptions(where) {
+    return [
+      { id: 'heatmaps', label: 'Heat map pages', default: false,
+        description: 'Prints a heat map exported from Ekahau, such as Signal Strength, on a page of its own ' + where
+          + '. Export it from Ekahau as PNG into the project’s images folder (Settings → Report → Heat map folder). '
+          + 'Turning this on asks which image goes with which floor.' },
+      { id: '_heatmapSetup', type: 'heatmap-button', label: 'Heat map images',
+        description: 'Which PNG goes with which floor. Images whose name contains the floor’s name are suggested; '
+          + 'a floor can carry more than one, one page each.' },
+    ];
+  }
+  var HEATMAPS_AT_END = 'for each floor, after the report’s own pages';
 
   /* Which images look like which floor, for floors with nothing saved yet.
 
@@ -5588,6 +5615,12 @@
     // Every report, not only the one whose postRender happened to ask.
     applyPageOrientation(host, opts);
     document.title = reportDocTitle();
+    /* A heat map page is a plan page, sized and turned to fit its image. The
+       reports that print plans already do that in their postRender; these
+       two print none, so they are given it here. */
+    if (typeof r.postRender !== 'function' && host.querySelector('.rep-heatmap-plan')) {
+      fitPlanPages(host, opts);
+    }
     if (typeof r.postRender === 'function') {
       try {
         Promise.resolve(r.postRender(host, opts, ctx)).catch(function (e) { console.error('postRender', e); });
@@ -7775,7 +7808,7 @@
     // it; this one printed the compass sheet after it, so a document could end
     // on a reference page whose position depended on how many notes the
     // project happened to have.
-    return head + sections + compassPage + apNotesPages(aps, opts, ctx);
+    return head + sections + heatmapSection(opts) + compassPage + apNotesPages(aps, opts, ctx);
   }
 
   // A full-page plan has no segment cropping to size it, so without this the
@@ -8106,6 +8139,7 @@
 
 
     return head + strip + perFloorSection + bandSection + modelsSection + antennasSection
+      + heatmapSection(opts)
       /* Every access point, as the Audit does: this report hides the AP
          filter (``noApFilter``), so the filtered list has lost every omni
          AP and their notes with it, with no control to bring them back. */
@@ -8332,6 +8366,7 @@
       + '</section>';
 
     return head + apSection + perFloorSection + antSection + mountSection + notes
+      + heatmapSection(opts)
       /* Every access point, as the Audit does: this report hides the AP
          filter (``noApFilter``), so the filtered list has lost every omni
          AP and their notes with it, with no control to bring them back. */
@@ -8472,6 +8507,7 @@
         +   '<div class="rep-empty-small">This .esx contains only design/planning data — no measured APs to report on. '
         +     'Open a project file that includes an Ekahau Survey walk.</div>'
         + '</section>'
+        + heatmapSection(opts)
         + REPORT_FOOTER;
     }
 
@@ -8694,6 +8730,7 @@
       + '</section>';
 
     return head + summary + overlays + tableSection + method
+      + heatmapSection(opts)
       /* Every access point, as the Audit does: this report hides the AP
          filter (``noApFilter``), so the filtered list has lost every omni
          AP and their notes with it, with no control to bring them back. */
@@ -9156,6 +9193,7 @@
       + apRowsTable('Added', addedRows, false)
       + apRowsTable('Removed', removedRows, false)
       + floorSections
+      + heatmapSection(opts)
       + renderReportFooter(opts, ctx)
       /* Every access point, not the filtered list. This report hides the AP
          filter panel (``noApFilter``), and with it hidden ``renderReport``
@@ -9624,6 +9662,7 @@
       + '</div></section>';
 
     return head + score + summary + channelPlan + detail + maps + method
+      + heatmapSection(opts)
       + renderReportFooter(opts, ctx);
   }
 
@@ -10005,7 +10044,7 @@
 
     var compassPage = wantsCompassRef(aps, opts) ? renderCompassReferencePage(opts, ctx) : '';
 
-    return head + table + maps + compassPage + apNotesPages(aps, opts, ctx)
+    return head + table + maps + heatmapSection(opts) + compassPage + apNotesPages(aps, opts, ctx)
       + REPORT_FOOTER;
   }
 
@@ -10196,7 +10235,7 @@
     var legend = opts.legend !== false ? renderCoverageLegend(aps, opts, ctx, indexById, notDrawn) : '';
     var method = renderCoverageMethodology(opts);
 
-    return head + sections + legend + method + apNotesPages(aps, opts, ctx)
+    return head + sections + legend + method + heatmapSection(opts) + apNotesPages(aps, opts, ctx)
       + REPORT_FOOTER;
   }
 
@@ -12028,10 +12067,6 @@
           description: 'All AP types are on by default so every AP appears on the installation report.' },
         { id: 'inclOmni', label: 'Include omni APs', default: true,
           description: 'All AP types are on by default so every AP appears on the installation report.' },
-        { id: 'heatmaps', label: 'Heat map pages', default: false,
-          description: 'Prints a heat map exported from Ekahau, such as Signal Strength, on a page of its own after each floor’s installation table. Export it from Ekahau as PNG into the project’s images folder (Settings → Report → Heat map folder). Turning this on asks which image goes with which floor.' },
-        { id: '_heatmapSetup', type: 'heatmap-button', label: 'Heat map images',
-          description: 'Which PNG prints after which floor. Images whose name contains the floor’s name are suggested; a floor can carry more than one, one page each.' },
         { id: 'compassRef', type: 'select', label: 'Compass reference page', default: 'auto',
           options: [
             { value: 'auto',   label: 'Auto — when directional APs exist' },
@@ -12058,6 +12093,26 @@
       },
     },
   };
+
+  /* Heat map pages are an option of every report. They go in each sidebar
+     before the reference pages (compass, AP notes) that close the document,
+     the same place they print. */
+  Object.keys(REPORTS).forEach(function (key) {
+    var r = REPORTS[key];
+    var where = key === 'location' ? 'after each floor’s installation table' : HEATMAPS_AT_END;
+    var at = -1;
+    ['compassRef', 'apNotes'].forEach(function (id) {
+      if (at !== -1) return;
+      r.sidebar.forEach(function (o, i) { if (at === -1 && o.id === id) at = i; });
+    });
+    if (at === -1) at = r.sidebar.length;
+    Array.prototype.splice.apply(r.sidebar, [at, 0].concat(heatmapOptions(where)));
+    if (key !== 'location') {
+      r.sections.push({ icon: '🌡️', title: 'Heat map pages (optional)',
+        description: 'A heat map exported from Ekahau as PNG, such as Signal Strength, printed on its own page '
+          + HEATMAPS_AT_END + '.' });
+    }
+  });
 
   renderTemplateGallery();
 })();

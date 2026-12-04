@@ -54,6 +54,7 @@ eval(slice('  var SHORT_LABEL_MAX', '\n  /* A floor plan imported from CAD'));
 function radioIsDirectional(r) { return !!(r && typeof r.antennaDirection === 'number'); }
 function floorPlanImageUrl(fp) { return 'blob:' + fp.id; }
 function apNotesPages() { return '<!--notes-->'; }
+function heatmapSection() { return ''; }
 // The overlay lays its name tags out with the shipped box-spreading helper.
 eval(slice('  function spreadBoxes(items) {', '\n  function renderCoverageReport('));
 // How a plan sheet opens (fitting and the orientation picker) is not what this
@@ -445,6 +446,9 @@ class TheCardIsNoLongerComingSoonTests(NodeCase):
     #: recognisable and the object is the thing under test.
     PRELUDE = r"""
       const REGISTRY = slice('  var REPORTS = {', '\n  renderTemplateGallery();');
+      /* The registry is finished by a block that gives every report its heat
+         map options; it calls the real helper, not a stub. */
+      eval(slice('  function heatmapOptions(where) {', '\n  /* Which images look like which floor'));
       /* Whatever the registry names and this scope does not have: a preview
          becomes an empty string, everything else a stub that remembers what it
          was called. Derived from the block rather than listed, so a report

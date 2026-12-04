@@ -1716,8 +1716,10 @@ On the AP Placement Map:
 
 ### Heat map pages
 
-**AP Installation** can print a heat map after each floor, on a page of its own
-straight after that floor's installation table. The image is exactly what
+Every report can print a heat map for each floor, on a page of its own. In
+**AP Installation** it follows that floor's installation table; in every other
+report the heat maps print together, floor by floor, after the report's own
+pages and before the compass and AP notes pages. The image is exactly what
 Ekahau exported, so its colours and signal levels match the design. The report
 does not work out a heat map itself.
 
@@ -1725,8 +1727,8 @@ does not work out a heat map itself.
    example) and export it as **PNG** into the project's `images` folder, the
    one beside the `.esx`. Putting the floor's name in the file name, such as
    `Level 2 - Signal Strength.png`, lets the report match it for you.
-2. In Report, choose **AP Installation** and turn on **Heat map pages** in its
-   options card. It is off by default.
+2. In Report, choose the report and turn on **Heat map pages** in its options
+   card. It is off by default, and set separately for each report.
 3. A dialog lists each floor in the report with the PNG suggested for it. Use
    **Add a PNG from the folder…** to add another (a floor can have several,
    one page each), **Remove** to take one off, or **Choose a file…** for a PNG
