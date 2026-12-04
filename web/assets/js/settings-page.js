@@ -268,6 +268,7 @@
       rp.units === 'meters' ? 'meters' : 'feet';
     document.getElementById('sRepSegGranularity').value =
       rp.segment_granularity || 'standard';
+    document.getElementById('sRepHeatmapFolder').value = rp.heatmap_folder || 'images';
   }
 
   var _subfolders = [];
@@ -529,7 +530,9 @@
         units: document.getElementById('sRepUnits').value === 'meters'
           ? 'meters' : 'feet',
         segment_granularity: document.getElementById('sRepSegGranularity').value
-          || 'standard'
+          || 'standard',
+        heatmap_folder: document.getElementById('sRepHeatmapFolder').value.trim()
+          || 'images'
       }
     };
 

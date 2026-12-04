@@ -720,7 +720,7 @@ class ADroppedFileFindsItsFolder(unittest.TestCase):
         """The native picker already knows. Asking again would be a disk walk
         per file open, for an answer already in hand."""
         js = REPORT_JS.read_text(encoding="utf-8")
-        start = js.index("async function loadFile(file, folderName)")
+        start = js.index("async function loadFile(file, folderName")
         body = js[start:js.index("await parseEsx();", start)]
         self.assertIn("if (!projectFolder) await recoverProjectFolder(file)", body)
         self.assertLess(body.index("projectFolder = folderName"),

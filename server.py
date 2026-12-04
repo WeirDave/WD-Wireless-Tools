@@ -44,6 +44,7 @@ from tools import capacity_profiles
 from tools import cloud_realign
 from tools import housekeeping
 from tools import report_store
+from tools import report_heatmaps
 from tools import settings as suite_settings
 from tools import settings_backup
 from tools import terminal_tab
@@ -1659,6 +1660,74 @@ def api_report_find_folder():
     data = request.get_json(silent=True) or {}
     return jsonify(report_store.locate_project_folder(
         (data.get("name") or "").strip(), data.get("size")))
+
+
+def _report_project_dir(data: dict):
+    """The folder the Report's open project is in, as (dir, "") or
+    (None, reason).
+
+    A file chosen in the picker names itself, and is believed only if it is
+    one the person chose (see _PICKED_ESX). A dropped file is looked up under
+    the Local project folder, under report_store.locate_project_dir's rule:
+    one folder or no answer.
+    """
+    raw = data.get("path")
+    raw = raw.strip() if isinstance(raw, str) else ""
+    if raw:
+        picked = _PICKED_ESX.get(raw)
+        if picked is None and current_project.is_known(raw):
+            picked = Path(raw)
+        if picked is not None:
+            try:
+                return picked.resolve(strict=True).parent, ""
+            except (OSError, ValueError, RuntimeError):
+                return None, "not_found"
+    found = report_store.locate_project_dir(
+        (data.get("name") or "").strip(), data.get("size"))
+    if found.get("ok"):
+        return found["dir"], ""
+    return None, found.get("reason") or "not_found"
+
+
+@app.route("/api/report/heatmaps/<action>", methods=["POST"])
+def api_report_heatmaps(action):
+    """Heat map images exported from Ekahau, for the AP Installation report.
+
+    `list` names the images in the project's heat map folder; `image` sends
+    one of them; `get` and `save` are which image goes with which floor. See
+    tools/report_heatmaps.py for why these are images and not drawn here.
+    """
+    data = request.get_json(silent=True) or {}
+    try:
+        if action == "get":
+            return jsonify(report_heatmaps.assignments_for_project(data.get("projectId")))
+        if action == "save":
+            return jsonify(report_heatmaps.save_assignments(
+                data.get("projectId"), data.get("floors")))
+        if action not in ("list", "image"):
+            return jsonify({"ok": False, "error": f"unknown action: {action}"}), 404
+
+        # A setting that is an absolute path needs no project folder, so the
+        # lookup's failure only matters when the setting is relative.
+        project_dir, why = _report_project_dir(data)
+        where = report_heatmaps.resolve_folder(project_dir)
+        if not where["ok"]:
+            reason = where["reason"]
+            if reason == "no_project_folder" and why:
+                reason = "project_" + why
+            return jsonify({"ok": False, "reason": reason, "label": where["label"]})
+        if action == "list":
+            return jsonify({"ok": True, "label": where["label"],
+                            "images": report_heatmaps.list_images(where["dir"])})
+        got = report_heatmaps.read_image(where["dir"], data.get("file"))
+        if not got["ok"]:
+            return jsonify({"ok": False, "error": got["error"]}), 404
+        response = Response(got["data"], mimetype=got["type"])
+        response.headers["Cache-Control"] = "no-store"
+        return response
+    except Exception as e:
+        applog.note_failure("report heatmaps " + action, e)
+        return _route_failed(e, ok_key=True)
 
 
 @app.route("/api/report/open_esx", methods=["POST"])

@@ -195,6 +195,40 @@ def locate_project_folder(file_name: str, size=None) -> dict:
     words, because "the site is missing from the file name" with no explanation
     is exactly the state this is fixing.
     """
+    found = find_project_files(file_name, size)
+    if not found["ok"]:
+        return found
+    folders = {p.parent.name for p in found["hits"]}
+    if not folders:
+        return {"ok": False, "reason": "not_found"}
+    if len(folders) > 1:
+        return {"ok": False, "reason": "ambiguous", "count": len(folders)}
+    return {"ok": True, "folder": folders.pop()}
+
+
+def locate_project_dir(file_name: str, size=None) -> dict:
+    """The directory a dropped .esx sits in, under the same rule as its name.
+
+    Stricter than the name: two copies in two folders that happen to share a
+    name are one answer to "what is the folder called" and two answers to
+    "where is it", and a heat map read from the wrong building's folder would
+    print on this building's report.
+    """
+    found = find_project_files(file_name, size)
+    if not found["ok"]:
+        return found
+    dirs = {p.parent for p in found["hits"]}
+    if not dirs:
+        return {"ok": False, "reason": "not_found"}
+    if len(dirs) > 1:
+        return {"ok": False, "reason": "ambiguous", "count": len(dirs)}
+    return {"ok": True, "dir": dirs.pop()}
+
+
+def find_project_files(file_name: str, size=None) -> dict:
+    """Every copy of a dropped .esx under the Local project folder, as
+    ``{"ok": True, "hits": [Path, ...]}`` or a ``reason`` when the search
+    could not run at all."""
     name = (file_name or "").strip()
     if not name or not name.lower().endswith(".esx"):
         return {"ok": False, "reason": "not_a_project"}
@@ -240,13 +274,7 @@ def locate_project_folder(file_name: str, size=None) -> dict:
                     hits.append(Path(entry.path))
             except OSError:
                 continue
-
-    folders = {p.parent.name for p in hits}
-    if not folders:
-        return {"ok": False, "reason": "not_found"}
-    if len(folders) > 1:
-        return {"ok": False, "reason": "ambiguous", "count": len(folders)}
-    return {"ok": True, "folder": folders.pop()}
+    return {"ok": True, "hits": hits}
 
 
 # ── Column grid calibration ────────────────────────────────────────────────

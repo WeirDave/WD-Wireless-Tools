@@ -1714,6 +1714,38 @@ On the AP Placement Map:
   and **Add mount height to each label** add a second line under each name.
   All off by default.
 
+### Heat map pages
+
+**AP Installation** can print a heat map after each floor, on a page of its own
+straight after that floor's installation table. The image is exactly what
+Ekahau exported, so its colours and signal levels match the design. The report
+does not work out a heat map itself.
+
+1. In Ekahau, show the view you want on the floor (Signal Strength, for
+   example) and export it as **PNG** into the project's `images` folder, the
+   one beside the `.esx`. Putting the floor's name in the file name, such as
+   `Level 2 - Signal Strength.png`, lets the report match it for you.
+2. In Report, choose **AP Installation** and turn on **Heat map pages** in its
+   options card. It is off by default.
+3. A dialog lists each floor in the report with the PNG suggested for it. Use
+   **Add a PNG from the folder…** to add another (a floor can have several,
+   one page each), **Remove** to take one off, or **Choose a file…** for a PNG
+   kept somewhere else. Press **Save**.
+
+The button under the option, **Heat map images**, reopens the dialog and says
+how many floors have one. Choices are remembered for the project on this
+machine. A file picked with **Choose a file…** from outside the folder prints
+until Report is closed and is not remembered; put it in the folder to keep it.
+
+The folder is **Heat map folder** in Settings → Report, `images` unless
+changed. A folder name is looked for beside the `.esx`; a full path is used
+for every project. Only PNG files are listed. If the project was dropped onto
+the page rather than opened with **Change file**, Report finds its folder
+under your Local project folder; when it cannot, the dialog says so.
+
+Each page is turned landscape or portrait to suit the image, like a floor map,
+and the contents page lists it under its floor.
+
 ### AP notes pages
 
 Notes typed against an AP in Ekahau can print as their own pages. **AP notes
@@ -1823,6 +1855,7 @@ In Settings → Report (also **⚙ Report settings…** on the template step):
 | **Include the revision in the saved file name** | Adds the revision to the end of the file name | On |
 | **Measurement units** | Starting unit for every report | Feet |
 | **Section size on large floors** | Starting section size | Standard |
+| **Heat map folder** | Where **Heat map pages** looks for PNGs exported from Ekahau: a folder beside the `.esx`, or a full path | `images` |
 
 Changing any of these on the Configure step affects that one report only. The
 cover image is chosen in Report itself, with **Cover image…** on the template
@@ -2584,6 +2617,7 @@ removes the saved one.
 | **Include the revision in the saved file name** | Settings | On by default |
 | **Measurement units** | Settings | Feet (default) or Metres. Display only; the `.esx` always stores metres |
 | **Section size on large floors** | Settings | How much ground a section sheet covers when a floor is split. Ships as Standard |
+| **Heat map folder** | Settings | Where AP Installation's **Heat map pages** looks for PNGs exported from Ekahau. Ships as `images`, the folder beside the `.esx` |
 | Cover image | Report, **Cover image…** | Chosen in Report, where the file-name preview is too |
 
 Changing units or section size in **Configure** affects that report only. The

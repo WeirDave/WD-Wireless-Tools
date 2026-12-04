@@ -432,6 +432,31 @@
   </div>
 </div>
 
+<div id="heatmapModal" class="grid-modal-overlay" hidden>
+  <div class="grid-modal rep-settings-modal">
+    <div class="grid-modal-header">
+      <h3>Heat map images</h3>
+      <button class="btn-icon" data-action="call" data-fn="closeHeatmaps" title="Close">&times;</button>
+    </div>
+    <div class="grid-modal-body rep-settings-body">
+      <p class="rep-set-intro">
+        Each image prints on a page of its own after that floor&rsquo;s installation table,
+        exactly as Ekahau exported it. Export the view you want &mdash; Signal Strength, for
+        example &mdash; from Ekahau as PNG. Images whose name contains a floor&rsquo;s name are
+        put against that floor for you; check them and press <b>Save</b>.
+      </p>
+      <p class="rep-set-intro" id="heatmapWhere"></p>
+      <div id="heatmapFloors"></div>
+      <input type="file" id="heatmapFileInput" accept=".png,image/png" hidden>
+    </div>
+    <div class="grid-modal-footer">
+      <span class="rep-set-footnote">Remembered for this project on this machine.</span>
+      <button class="btn btn-secondary" data-action="call" data-fn="closeHeatmaps">Cancel</button>
+      <button class="btn btn-blue" data-action="call" data-fn="saveHeatmaps">Save</button>
+    </div>
+  </div>
+</div>
+
 <div id="toasts" class="toasts"></div>
 
 <script src="/assets/js/wd-shared.js"></script>

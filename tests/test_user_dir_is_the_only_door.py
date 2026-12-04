@@ -68,6 +68,7 @@ OWNERS = {
     # The log directory is user data like any other, and nothing was asking
     # this module where it had put it.
     "tools.applog": ["log_dir"],
+    "tools.report_heatmaps": ["ASSIGN_PATH"],
 }
 
 PROBE = r"""

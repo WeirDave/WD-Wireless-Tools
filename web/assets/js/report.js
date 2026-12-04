@@ -25,6 +25,9 @@
   // Why the folder is not in the name, when it is not: '' once one is
   // known, otherwise the reason locate_project_folder gave back.
   var folderLookup = '';
+  // How the server finds the open project again, for the heat map folder
+  // beside it: the path the picker returned, or the name and size of a drop.
+  var projectSource = null;
   var proj = {
     accessPoints: [],
     radios: [],
@@ -1099,7 +1102,7 @@
     var folder = dec('X-WD-Project-Folder');
     var name = dec('X-WD-File-Name') || 'project.esx';
     var blob = await resp.blob();
-    await loadFile(new File([blob], name), folder);
+    await loadFile(new File([blob], name), folder, path);
     return true;
   }
 
@@ -1154,7 +1157,7 @@
 
   var PER_PROJECT_OPTS = ['segCols', 'segRows', 'segGrids', 'cropBoxes', 'segMerges'];
 
-  async function loadFile(file, folderName) {
+  async function loadFile(file, folderName, filePath) {
     if (!file.name.toLowerCase().endsWith('.esx')) {
       showToast('Not an .esx file', 'error'); return;
     }
@@ -1168,6 +1171,7 @@
          either way, so when the folder did not arrive with it the server is
          asked to find it. */
       projectFolder = folderName || '';
+      projectSource = { path: filePath || '', name: file.name, size: file.size };
       folderLookup = folderName ? '' : 'pending';
       if (!projectFolder) await recoverProjectFolder(file);
       await parseEsx();
@@ -1175,6 +1179,7 @@
       // with nothing is the ordinary state, not a failure.
       await loadFloorGrids();
       await loadSectionMemory();
+      await loadHeatmapChoices();
 
       templateConfirmed = false;
       configureDirty = true;
@@ -3126,6 +3131,23 @@
         + 'data-action="call" data-fn="openGridRef">' + WD.esc(gridRefLabel) + '</button>'
         + '</div>';
     }
+    /* Says how many floors have a heat map, for the same reason as the column
+       grid above: "is this on for this project?" is the only question here. */
+    if (opt.type === 'heatmap-button') {
+      var hmFloors = heatmapFloors();
+      var hmWith = hmFloors.filter(function (x) { return heatmapRefsFor(x.fp.id).length; }).length;
+      var hmLabel = hmWith
+        ? hmWith + ' of ' + hmFloors.length + ' floor' + (hmFloors.length === 1 ? '' : 's')
+        : 'Choose images…';
+      return '<div class="rep-check with-desc">'
+        + '<span class="rep-check-body">'
+        +   '<span class="rep-check-label">' + WD.esc(opt.label) + '</span>'
+        +   (desc ? '<span class="rep-check-desc">' + WD.esc(desc) + '</span>' : '')
+        + '</span>'
+        + '<button type="button" class="btn btn-secondary btn-sm rep-btn-right" '
+        + 'data-action="call" data-fn="openHeatmaps">' + WD.esc(hmLabel) + '</button>'
+        + '</div>';
+    }
     /* The before-file. The button carries the chosen file's name rather than
        a fixed word, because "which file am I comparing against" is the only
        question at this control and reading it off the button beats opening a
@@ -3328,6 +3350,11 @@
     // was just clicked, so only the sentence that went stale is rewritten.
     refreshRememberedState();
     if (id === 'inclOmni' || id === 'inclDirectional') renderApFilter();
+    // Turning heat map pages on is the moment to say which image is which
+    // floor; with none chosen the option would print nothing.
+    if (id === 'heatmaps' && currentOpts.heatmaps && !heatmapCountInScope()) {
+      window.openHeatmaps();
+    }
   };
 
   function refreshRememberedState() {
@@ -3582,6 +3609,398 @@
   var _grPicking = '';                 // 'a', 'b' or '' when not picking
   var _grPoints = { a: null, b: null };
   var _grAxis = 'x';
+
+  /* ── Heat map pages ───────────────────────────────────────────────────────
+
+     AP Installation can print a heat map exported from Ekahau after each
+     floor. The image is Ekahau's own, printed as it is: an .esx holds no heat
+     map, and one worked out here would disagree with the design the crew is
+     building to (tools/report_heatmaps.py has the reasoning). The server lists
+     the PNGs in the project's heat map folder - "images" beside the .esx
+     unless Settings → Report → "Heat map folder" says otherwise - and
+     remembers which go with which floor, by project id and floor id.
+
+     A PNG picked with "Choose a file…" from somewhere else prints for as long
+     as the page is open. It has no name in the folder to be found by next
+     time, and the chooser says so beside it. */
+  var _hmChosen = {};      // floor id -> [ref]: what prints
+  var _hmKnown = {};       // floor id -> true once a choice is saved, empty or not
+  var _hmListing = null;   // the folder's answer: {ok, label, reason, images}
+  var _hmImages = {};      // ref -> {url, w, h} or {error}
+  var _hmLoading = {};     // ref -> promise
+  var _hmDraft = null;     // the chooser's working copy, floor id -> [ref]
+  var _hmBrowseFloor = '';
+  var _hmBrowsedCount = 0;
+  var HM_CHOSEN = 'chosen:';   // prefix of a ref that is not a file in the folder
+
+  function hmIsChosenFile(ref) { return String(ref).indexOf(HM_CHOSEN) === 0; }
+  function hmName(ref) {
+    ref = String(ref);
+    return hmIsChosenFile(ref) ? ref.slice(ref.indexOf(':', HM_CHOSEN.length) + 1) : ref;
+  }
+
+  function hmForget() {
+    Object.keys(_hmImages).forEach(function (ref) {
+      var url = _hmImages[ref] && _hmImages[ref].url;
+      if (url && typeof URL !== 'undefined' && URL.revokeObjectURL) URL.revokeObjectURL(url);
+    });
+    _hmChosen = {}; _hmKnown = {}; _hmListing = null;
+    _hmImages = {}; _hmLoading = {}; _hmDraft = null;
+  }
+
+  async function loadHeatmapChoices() {
+    hmForget();
+    if (!settingsAvailable || !proj.projectId) return;
+    try {
+      var res = await WD.api('report/heatmaps/get', { projectId: proj.projectId });
+      if (res && res.ok && res.floors) {
+        Object.keys(res.floors).forEach(function (fid) {
+          _hmChosen[fid] = (res.floors[fid] || []).slice();
+          _hmKnown[fid] = true;
+        });
+      }
+    } catch (e) { /* nothing chosen yet is a legal state, not an error */ }
+  }
+
+  async function listHeatmapFolder() {
+    try {
+      var res = await WD.api('report/heatmaps/list', projectSource || {});
+      _hmListing = res || { ok: false, reason: 'no_server' };
+    } catch (e) {
+      _hmListing = { ok: false, reason: 'no_server' };
+    }
+    return _hmListing;
+  }
+
+  function measureHeatmap(url, name) {
+    return new Promise(function (done) {
+      var img = new Image();
+      img.onload = function () { done({ url: url, w: img.naturalWidth, h: img.naturalHeight }); };
+      img.onerror = function () { done({ error: name + ' could not be read as an image.' }); };
+      img.src = url;
+    });
+  }
+
+  function loadHeatmapImage(ref) {
+    if (_hmImages[ref]) return Promise.resolve(_hmImages[ref]);
+    if (_hmLoading[ref]) return _hmLoading[ref];
+    if (hmIsChosenFile(ref)) {
+      // Its bytes were kept when it was picked; once the page reloads they
+      // are gone, and this is what the page says about it.
+      return Promise.resolve({ error: hmName(ref) + ' was chosen from outside the heat map '
+        + 'folder and is no longer open. Choose it again, or put it in the folder.' });
+    }
+    _hmLoading[ref] = (async function () {
+      var got;
+      try {
+        var resp = await fetch('/api/report/heatmaps/image', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json', 'X-WD-Wireless-Tools': '1' },
+          body: JSON.stringify(Object.assign({}, projectSource || {}, { file: ref }))
+        });
+        if (resp.ok) {
+          got = await measureHeatmap(URL.createObjectURL(await resp.blob()), ref);
+        } else {
+          var why = '';
+          try { why = (await resp.json()).error || ''; } catch (e) { /* no sentence */ }
+          got = { error: why || (ref + ' could not be read.') };
+        }
+      } catch (e) {
+        got = { error: ref + ' could not be read.' };
+      }
+      _hmImages[ref] = got;
+      delete _hmLoading[ref];
+      return got;
+    })();
+    return _hmLoading[ref];
+  }
+
+  /* An image arrived: the chooser shows its thumbnail, and a report already
+     on screen gets its page. A render in progress elsewhere waits for the
+     review stage, the way every other change does (configureDirty). */
+  var _hmRedraw = null;
+  function heatmapArrived() {
+    if (_hmRedraw) return;
+    _hmRedraw = setTimeout(function () {
+      _hmRedraw = null;
+      if (_hmDraft) renderHeatmapChooser();
+      if (!(currentReportId === 'location' && currentOpts.heatmaps)) return;
+      configureDirty = true;
+      if (currentStage === 'review') {
+        window.renderReport();
+        configureDirty = false;
+      }
+    }, 0);
+  }
+
+  function heatmapRefsFor(fpId) { return _hmChosen[fpId] || []; }
+
+  /* The pages for one floor: one sheet per image, in the order chosen. The
+     page is a plan page, so it is sized to the sheet and turned the way the
+     image is shaped, with the same orientation control as the map before it. */
+  function renderHeatmapPages(fp, opts) {
+    if (!opts || !opts.heatmaps || !fp || fp.id === '_none') return '';
+    var refs = heatmapRefsFor(fp.id);
+    var out = '';
+    refs.forEach(function (ref, i) {
+      var got = _hmImages[ref];
+      if (!got) loadHeatmapImage(ref).then(heatmapArrived);
+      var title = (fp.name || 'Floor plan') + ' — Heat map'
+        + (refs.length > 1 ? ' ' + (i + 1) + ' of ' + refs.length : '');
+      var body;
+      if (!got) {
+        body = '<div class="rep-overview-note">Loading ' + WD.esc(hmName(ref)) + '…</div>';
+      } else if (got.error) {
+        body = '<div class="rep-overview-note">' + WD.esc(got.error) + '</div>';
+      } else {
+        body = '<div class="rep-overview-plan rep-heatmap-plan" style="--w:' + got.w
+          + ';--h:' + got.h + '"><img src="' + WD.escAttr(got.url) + '" alt="'
+          + WD.escAttr(title) + '"></div>';
+      }
+      out += planPageOpen('heatmap-' + i, fp.id, opts)
+        + '<h2 class="rep-floor-title">' + WD.esc(title) + '</h2>'
+        + body
+        + '<div class="rep-overview-note">Exported from Ekahau: ' + WD.esc(hmName(ref))
+        + '. The colour scale, and the signal level each colour stands for, are as they '
+        + 'were set in Ekahau when the image was exported.</div>'
+        + '</section>';
+    });
+    return out;
+  }
+
+  /* Which images look like which floor, for floors with nothing saved yet.
+
+     A file goes to the floor whose name appears in it as whole words -
+     "Level 2 - Signal Strength.png" to "Level 2" - and to the longest such
+     name, so it lands on "Level 12" and not also on "Level 1". A file two
+     floors claim equally is left for the person. Only a suggestion: nothing
+     is saved until they press Save. */
+  function suggestHeatmaps(floors, names, known) {
+    function words(s) {
+      return ' ' + String(s || '').toLowerCase().replace(/\.png$/, '')
+        .replace(/[^a-z0-9]+/g, ' ').trim() + ' ';
+    }
+    var out = {};
+    (names || []).forEach(function (name) {
+      var w = words(name), best = null, bestLen = 0, tie = false;
+      floors.forEach(function (f) {
+        var fw = words(f.name);
+        if (fw === '  ' || w.indexOf(fw) === -1) return;
+        if (fw.length > bestLen) { best = f; bestLen = fw.length; tie = false; }
+        else if (fw.length === bestLen) tie = true;
+      });
+      if (!best || tie || (known && known[best.id])) return;
+      (out[best.id] = out[best.id] || []).push(name);
+    });
+    return out;
+  }
+
+  function heatmapFloors() {
+    return floorsInScope().filter(function (x) { return x.fp && x.fp.id !== '_none'; });
+  }
+
+  window.openHeatmaps = async function () {
+    var modal = document.getElementById('heatmapModal');
+    if (!modal) return;
+    var scoped = heatmapFloors();
+    if (!scoped.length) { showToast('No floors are included in this report.', 'warn'); return; }
+    _hmDraft = {};
+    scoped.forEach(function (x) { _hmDraft[x.fp.id] = heatmapRefsFor(x.fp.id).slice(); });
+    _hmListing = null;
+    modal.hidden = false;
+    renderHeatmapChooser();
+    await listHeatmapFolder();
+    if (!_hmDraft) return;                          // closed while it looked
+    if (_hmListing && _hmListing.ok) {
+      var picks = suggestHeatmaps(scoped.map(function (x) { return x.fp; }),
+        (_hmListing.images || []).map(function (im) { return im.name; }), _hmKnown);
+      Object.keys(picks).forEach(function (fid) {
+        if (_hmDraft[fid] && !_hmDraft[fid].length) _hmDraft[fid] = picks[fid];
+      });
+    }
+    renderHeatmapChooser();
+  };
+
+  window.closeHeatmaps = function () {
+    var modal = document.getElementById('heatmapModal');
+    if (modal) modal.hidden = true;
+    _hmDraft = null;
+    if (typeof renderReportOpts === 'function') renderReportOpts();
+  };
+
+  /* Where it looked, in words: the folder and how many PNGs, or why there is
+     nothing to list and what to do about it. */
+  function heatmapWhereHtml() {
+    var L = _hmListing;
+    var setting = 'Settings → Report → <b>Heat map folder</b>';
+    if (!L) return 'Looking in the heat map folder…';
+    var label = '<b>' + WD.esc(L.label || 'images') + '</b>';
+    if (L.ok) {
+      var n = (L.images || []).length;
+      return 'Looking in ' + label + ': '
+        + (n ? n + ' PNG image' + (n === 1 ? '' : 's') + '.'
+             : 'no PNG images yet. Export the heat maps from Ekahau as PNG into it, then '
+               + 'open this again.')
+        + ' The folder is set in ' + setting + '.';
+    }
+    switch (L.reason) {
+      case 'no_folder':
+        return 'There is no folder ' + label + '. Export the heat maps from Ekahau as PNG '
+          + 'into it, or name another folder in ' + setting + '.';
+      case 'bad_setting':
+        return setting + ' cannot lead out of the project folder with <b>..</b>. Use a '
+          + 'folder name, or a full path.';
+      case 'no_server':
+        return 'No local server is answering, so the folder cannot be read. Use '
+          + '<b>Choose a file…</b> below.';
+      default:
+        return 'The folder this project was opened from is not known: it was dropped onto '
+          + 'the page and could not be found under the Local project folder. Open it with '
+          + '<b>Change file</b> instead, or use <b>Choose a file…</b> below.';
+    }
+  }
+
+  function renderHeatmapChooser() {
+    var where = document.getElementById('heatmapWhere');
+    var body = document.getElementById('heatmapFloors');
+    if (!where || !body || !_hmDraft) return;
+    where.innerHTML = heatmapWhereHtml();
+    var listed = (_hmListing && _hmListing.ok && _hmListing.images) || [];
+    var html = '';
+    heatmapFloors().forEach(function (x) {
+      var fid = x.fp.id;
+      var refs = _hmDraft[fid] || [];
+      html += '<div class="rep-set-group"><h4 class="rep-set-group-title">'
+        + WD.esc(x.fp.name || ('Floor ' + (x.idx + 1))) + '</h4>';
+      if (!refs.length) {
+        html += '<div class="rep-set-cover-meta">No heat map: this floor prints without one.</div>';
+      }
+      refs.forEach(function (ref, i) {
+        var got = _hmImages[ref];
+        if (!got) loadHeatmapImage(ref).then(heatmapArrived);
+        var thumb = got && got.url ? '<img src="' + WD.escAttr(got.url) + '" alt="">' : '';
+        var state = !got ? 'Loading…'
+          : got.error ? got.error
+          : got.w + ' × ' + got.h + ' pixels';
+        if (hmIsChosenFile(ref) && got && !got.error) {
+          state += '. Chosen from outside the folder, so it prints until this page is '
+            + 'closed and is not remembered.';
+        }
+        html += '<div class="rep-set-cover">'
+          + '<div class="rep-set-cover-preview">' + thumb + '</div>'
+          + '<div class="rep-set-cover-side">'
+          +   '<div class="rep-set-cover-meta"><b>' + WD.esc(hmName(ref)) + '</b><br>'
+          +     WD.esc(state) + '</div>'
+          +   '<div class="rep-set-cover-actions">'
+          +     '<button type="button" class="btn btn-secondary btn-sm" data-action="call" '
+          +       'data-fn="heatmapRemove" data-args-json="' + WD.escAttr(JSON.stringify([fid, i]))
+          +       '">Remove</button>'
+          +   '</div>'
+          + '</div></div>';
+      });
+      var options = listed.filter(function (im) { return refs.indexOf(im.name) === -1; });
+      html += '<div class="rep-set-cover-actions">';
+      if (options.length) {
+        html += '<select aria-label="Add a heat map to this floor" data-action-change="call" '
+          + 'data-fn="heatmapAdd" data-arg="' + WD.escAttr(fid) + '" data-arg-value="1">'
+          + '<option value="">Add a PNG from the folder…</option>'
+          + options.map(function (im) {
+              return '<option value="' + WD.escAttr(im.name) + '">' + WD.esc(im.name) + '</option>';
+            }).join('')
+          + '</select>';
+      }
+      html += '<button type="button" class="btn btn-secondary btn-sm" data-action="call" '
+        + 'data-fn="heatmapBrowse" data-arg="' + WD.escAttr(fid) + '">Choose a file…</button>'
+        + '</div></div>';
+    });
+    body.innerHTML = html;
+  }
+
+  window.heatmapAdd = function (fid, name) {
+    if (!_hmDraft || !name) return;
+    var list = _hmDraft[fid] || (_hmDraft[fid] = []);
+    if (list.indexOf(name) === -1) list.push(name);
+    renderHeatmapChooser();
+  };
+
+  window.heatmapRemove = function (fid, i) {
+    if (!_hmDraft || !_hmDraft[fid]) return;
+    _hmDraft[fid].splice(i, 1);
+    renderHeatmapChooser();
+  };
+
+  window.heatmapBrowse = function (fid) {
+    var input = document.getElementById('heatmapFileInput');
+    if (!input) return;
+    _hmBrowseFloor = fid;
+    input.value = '';
+    input.click();
+  };
+
+  async function heatmapFilePicked(file) {
+    var fid = _hmBrowseFloor;
+    if (!_hmDraft || !fid || !file) return;
+    if (!/\.png$/i.test(file.name) && file.type !== 'image/png') {
+      showToast(file.name + ' is not a PNG. Export the heat map from Ekahau as PNG.', 'error');
+      return;
+    }
+    _hmBrowsedCount++;
+    var ref = HM_CHOSEN + _hmBrowsedCount + ':' + file.name;
+    _hmImages[ref] = await measureHeatmap(URL.createObjectURL(file), file.name);
+    (_hmDraft[fid] = _hmDraft[fid] || []).push(ref);
+    renderHeatmapChooser();
+  }
+
+  /* Save writes what the folder can find again; a file chosen from elsewhere
+     is kept on this page only, beside what was saved. Every floor in the
+     chooser is written, an empty one included, so a floor the person cleared
+     is not offered a suggestion again next time. */
+  window.saveHeatmaps = async function () {
+    if (!_hmDraft) return;
+    var draft = _hmDraft;
+    var toSave = {};
+    Object.keys(draft).forEach(function (fid) {
+      toSave[fid] = draft[fid].filter(function (ref) { return !hmIsChosenFile(ref); });
+    });
+    if (settingsAvailable && proj.projectId) {
+      var res = null;
+      try {
+        res = await WD.api('report/heatmaps/save', { projectId: proj.projectId, floors: toSave });
+      } catch (e) { res = null; }
+      if (!res || !res.ok) {
+        showToast((res && res.error) || 'The heat map choice could not be saved.', 'error');
+        return;
+      }
+      Object.keys(toSave).forEach(function (fid) { _hmKnown[fid] = true; });
+    }
+    Object.keys(draft).forEach(function (fid) { _hmChosen[fid] = draft[fid].slice(); });
+    var n = 0;
+    Object.keys(draft).forEach(function (fid) { n += draft[fid].length; });
+    // Choosing images is what the option is for, so choosing some turns it on.
+    if (n && !currentOpts.heatmaps) {
+      currentOpts.heatmaps = true;
+      scheduleAutoSave();
+    }
+    window.closeHeatmaps();
+    configureDirty = true;
+    showToast(n ? n + ' heat map page' + (n === 1 ? '' : 's') + ' will print.'
+                : 'No heat map pages will print.', 'success');
+  };
+
+  function heatmapCountInScope() {
+    var n = 0;
+    heatmapFloors().forEach(function (x) { n += heatmapRefsFor(x.fp.id).length; });
+    return n;
+  }
+
+  (function () {
+    var input = document.getElementById('heatmapFileInput');
+    if (input && input.addEventListener) {
+      input.addEventListener('change', function (e) {
+        if (e.target.files && e.target.files.length) heatmapFilePicked(e.target.files[0]);
+      });
+    }
+  })();
 
   window.openGridRef = function () {
     var modal = document.getElementById('gridRefModal');
@@ -10256,6 +10675,8 @@
         parts.push('Floor plan with AP placements');
       }
       parts.push('Installation table — ' + plural(apCount, 'AP', 'APs'));
+      var heatN = (opts.heatmaps && fp.id !== '_none') ? heatmapRefsFor(fp.id).length : 0;
+      if (heatN) parts.push('Heat map — ' + plural(heatN, 'page', 'pages'));
       items += '<li><b>' + WD.esc(fp.name || 'Floor plan') + '</b>'
         + '<div class="rep-toc-detail">' + parts.join('<br>') + '</div></li>';
     });
@@ -10405,7 +10826,8 @@
           + '<h2 class="rep-floor-title">' + WD.esc(fp.name || 'Floor plan') + '</h2>'
           + renderApLocationOverview(fp, sorted, opts, ctx)
           + '</section>'
-          + renderApLocationTable(sorted, fp, opts, ctx, antKeys);
+          + renderApLocationTable(sorted, fp, opts, ctx, antKeys)
+          + renderHeatmapPages(fp, opts);
       }
       sections += out;
       floorIdx++;
@@ -11542,6 +11964,8 @@
           description: 'Every AP plotted with a labeled rounded marker and directional cones. Large floors split into zoomed sections so labels stay legible.' },
         { icon: '📋', title: 'Per-floor AP table',
           description: 'AP names, vendor, model, TX power, channel and width, mount, height and antenna code on every floor; azimuth and tilt too where a floor has directional APs. Floor and building are stated once in the heading and caption rather than on every row.' },
+        { icon: '🌡️', title: 'Heat map pages (optional)',
+          description: 'A heat map exported from Ekahau as PNG, such as Signal Strength, printed on its own page after each floor’s installation table.' },
         { icon: '📡', title: 'Antenna specs reference',
           description: 'Gain, beam width, and AP usage count for each antenna model.' },
         { icon: '🔍', title: 'Naming audit',
@@ -11604,6 +12028,10 @@
           description: 'All AP types are on by default so every AP appears on the installation report.' },
         { id: 'inclOmni', label: 'Include omni APs', default: true,
           description: 'All AP types are on by default so every AP appears on the installation report.' },
+        { id: 'heatmaps', label: 'Heat map pages', default: false,
+          description: 'Prints a heat map exported from Ekahau, such as Signal Strength, on a page of its own after each floor’s installation table. Export it from Ekahau as PNG into the project’s images folder (Settings → Report → Heat map folder). Turning this on asks which image goes with which floor.' },
+        { id: '_heatmapSetup', type: 'heatmap-button', label: 'Heat map images',
+          description: 'Which PNG prints after which floor. Images whose name contains the floor’s name are suggested; a floor can carry more than one, one page each.' },
         { id: 'compassRef', type: 'select', label: 'Compass reference page', default: 'auto',
           options: [
             { value: 'auto',   label: 'Auto — when directional APs exist' },

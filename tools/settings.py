@@ -173,6 +173,10 @@ DEFAULTS = {
         # changes by upgrading; the coarser settings are what construction asked
         # for - fewer pages, more context around each AP.
         "segment_granularity": "standard",
+        # Where AP Installation looks for heat map images exported from Ekahau:
+        # a folder beside the .esx, or an absolute path. "images" is the folder
+        # the Squirrel organizer gives a project's images.
+        "heatmap_folder": "images",
         # Feet or metres for heights and distances. An .esx stores everything
         # in metres, so this is purely how the report is written; Ekahau keeps
         # its own display preference in the application, not the project file,

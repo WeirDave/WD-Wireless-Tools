@@ -336,6 +336,15 @@
       }
     },
     {
+      "key": "report.heatmap_folder",
+      "label": "Heat map folder",
+      "category": "preference",
+      "owner": "Report",
+      "section": "report",
+      "home": "settings",
+      "control": "sRepHeatmapFolder"
+    },
+    {
       "key": "walls.reveal_source_after_save",
       "label": "Open the source folder after saving",
       "category": "preference",
