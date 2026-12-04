@@ -6045,15 +6045,29 @@ body.tool-report {
 
 .rep-empty-small { padding: 12px; font-size: 12px; }
 
-.rep-doc-head, .rep-floor-section, .rep-legend, .rep-doc-foot {
+/* Every page of a report is a sheet on screen, as it will be on paper. The
+   installation table and the aiming table are sections of their own, and
+   while they were missing from this list they ran the full width of the
+   window with no sheet behind them. A page wrapped in its own section needs
+   its class here. */
+.rep-doc-head, .rep-floor-section, .rep-legend, .rep-doc-foot,
+.rep-loc-page, .rep-aim-table-section {
   max-width: 960px; margin: 0 auto 18px;
   background: #fff; color: #111;
   padding: 22px 28px; border-radius: var(--r-md);
   box-shadow: 0 2px 12px rgba(0,0,0,0.15);
 }
 
-[data-theme="dark"] .rep-doc-head, [data-theme="dark"] .rep-floor-section, [data-theme="dark"] .rep-legend, [data-theme="dark"] .rep-doc-foot {
+[data-theme="dark"] .rep-doc-head, [data-theme="dark"] .rep-floor-section, [data-theme="dark"] .rep-legend, [data-theme="dark"] .rep-doc-foot,
+[data-theme="dark"] .rep-loc-page, [data-theme="dark"] .rep-aim-table-section {
   background: #1a222c; color: var(--text);
+}
+
+/* A floor with no plan puts its table inside the floor's own sheet, where a
+   second sheet would be a card inside a card. */
+.rep-floor-section .rep-loc-page {
+  max-width: none; margin: 0; padding: 0;
+  background: none; border-radius: 0; box-shadow: none;
 }
 
 .rep-doc-head { padding-top: 26px; }
@@ -7271,6 +7285,25 @@ body.wd-has-stale-banner { padding-top: 52px; }
 [data-theme="dark"] .rep-placement-sub { color: var(--text-2); }
 
 .rep-loc-table .rep-name { user-select: all; }
+
+/* The review is a preview of the printout, so the installation and aiming
+   tables lay out on screen the way they print: the same column widths and the
+   same wrapping. On screen they took their widths from their content, so a
+   long antenna code or channel list moved every other column, and the sheet
+   on screen and the sheet on paper had different columns. The print block
+   still carries its own copies with !important for the sizes paper needs. */
+.rep-loc-table, .rep-aim-table { table-layout: fixed; }
+.rep-loc-table col { width: var(--print-col-w, auto); }
+.rep-loc-table th, .rep-loc-table td, .rep-aim-table th, .rep-aim-table td {
+  overflow-wrap: break-word; overflow: hidden;
+}
+.rep-loc-table th, .rep-aim-table th { white-space: nowrap; text-overflow: clip; }
+.rep-loc-table td.rep-ellip, .rep-aim-table td.rep-ellip {
+  white-space: nowrap; text-overflow: ellipsis;
+}
+.rep-loc-table td.rep-nowrap-print, .rep-aim-table td.rep-nowrap-print { white-space: nowrap; }
+.rep-loc-table td.rep-az, .rep-aim-table td.rep-az,
+.rep-loc-table .rep-nowrap { white-space: normal; }
 .rep-loc-warn { color: var(--amber, var(--amber)); font-size: 12px; }
 .rep-loc-warn-row { background: rgba(217, 119, 6, 0.06); }
 [data-theme="dark"] .rep-loc-warn-row { background: rgba(217, 119, 6, 0.1); }
@@ -7334,7 +7367,6 @@ body.wd-has-stale-banner { padding-top: 52px; }
 .rep-aim-table th.rep-aim-signoff-head { min-width: 64px; }
 .rep-aim-table td.rep-aim-signoff { border-bottom: 1px solid var(--text-3); background: rgba(0,0,0,0.02); }
 [data-theme="dark"] .rep-aim-table td.rep-aim-signoff { background: rgba(255,255,255,0.03); }
-.rep-aim-table-section { margin-bottom: 12px; }
 .rep-aim-map-section { page-break-inside: avoid; }
 
 .rep-cov-section { page-break-inside: avoid; }
@@ -7466,13 +7498,18 @@ body.wd-has-stale-banner { padding-top: 52px; }
     width: 100% !important; max-width: 100% !important; min-width: 0 !important;
   }
 
-  .rep-doc-head, .rep-floor-section, .rep-legend, .rep-doc-foot {
+  .rep-doc-head, .rep-floor-section, .rep-legend, .rep-doc-foot,
+  .rep-loc-page, .rep-aim-table-section {
     background: #fff !important; color: #111 !important;
     box-shadow: none !important; border-radius: 0 !important;
     width: 100% !important; max-width: 100% !important; min-width: 0 !important;
     box-sizing: border-box !important;
     padding: 4px 0 !important; margin: 0 0 6px !important;
   }
+  /* These two only became sheets for the screen; on paper they keep the
+     spacing they printed with before, so no table moves on its sheet. */
+  .rep-loc-page, .rep-aim-table-section { padding: 0 !important; margin: 0 !important; }
+  .rep-aim-table-section { margin-bottom: 12px !important; }
   .rep-doc-head { padding-bottom: 8px !important; page-break-inside: avoid; }
   .rep-legend { page-break-inside: avoid; }
   .rep-doc-foot { page-break-inside: avoid; }
