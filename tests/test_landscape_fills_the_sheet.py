@@ -179,14 +179,17 @@ class TheCoverFollowsTheReport(_NodeProbe):
         nothing - not Auto, not Match all pages - could ever turn it."""
         self.check("""
           eval(fn('function orientPickerHtml(') + fn('function coverCountLabel(')
-            + fn('function coverFloorCount(') + fn('function renderCover('));
+            + fn('function coverFloorCount(') + fn('function coverApList(')
+            + fn('function coverApStat(') + fn('function apModelDesignator(')
+            + fn('function renderCover('));
           globalThis.WD = { esc: String, escAttr: String };
-          globalThis.proj = { floorPlans: [{}] };
+          const aps = [{ model: 'M1' }, { model: 'M1' }, { model: 'M2' }];
+          globalThis.proj = { floorPlans: [{}], accessPoints: aps };
           globalThis.coverImage = null;
           globalThis.siteName = () => 'Example Site';
           // The cover names the floors only when some are left out; none are here.
           globalThis.floorScopeActive = () => false;
-          const html = renderCover(3, '2026-01-01', { coverBrand: 'Report' }, 'APs', {}, {});
+          const html = renderCover(aps, '2026-01-01', { coverBrand: 'Report' }, 'APs', {}, {});
           check('the cover has no page key', /class="rep-cover[^"]*"[^>]*data-page-key="cover"/.test(html));
           check('the cover is not on a named page', /class="rep-cover rep-oriented/.test(html));
           check('the cover has no orientation picker', /rep-orient[^-]/.test(html));

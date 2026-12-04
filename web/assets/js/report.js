@@ -5462,7 +5462,13 @@
 
   // extraRows: [[label, value], ...] for what only one report knows, such as
   // the two files a change report compares.
+  //
+  // count is the list of APs the cover counts, or a plain number when the
+  // headline is something else (interferers). A list prints its total with
+  // a line per model beneath it; a number keeps its headline and the cover
+  // states the report's APs beside it, so every cover carries both.
   function renderCover(count, dateStr, r, countLabel, opts, ctx, extraRows) {
+    var apList = Array.isArray(count) ? count : null;
     var logo = (coverImage && coverImage.url)
       ? '<div class="rep-cover-logo-wrap"><img class="rep-cover-logo" src="' + WD.escAttr(coverImage.url) + '" alt="Cover image"></div>'
       : '';
@@ -5490,7 +5496,10 @@
       + '<h1 class="rep-cover-title">' + WD.esc(siteName()) + '</h1>'
       + meta
       + '<div class="rep-cover-stats">'
-      +   '<div class="rep-cover-stat"><b>' + count + '</b><span>' + WD.esc(coverCountLabel(count, countLabel)) + '</span></div>'
+      +   (apList
+            ? coverApStat(apList, countLabel)
+            : '<div class="rep-cover-stat"><b>' + count + '</b><span>' + WD.esc(coverCountLabel(count, countLabel)) + '</span></div>'
+              + coverApStat(coverApList(r, ctx), 'Access points'))
       +   '<div class="rep-cover-stat"><b>' + floorCount + '</b><span>' + floorLabel + '</span></div>'
       + '</div>'
       + '<div class="rep-cover-date">Generated ' + WD.esc(displayDate) + '</div>'
@@ -5501,6 +5510,37 @@
      whose only directional AP is on one floor said "3 floor plans" over a
      report of one. A report with no AP filter, or no list, states the
      project's own floor plans. */
+  /* The APs a report covers: the filtered list, or the project's own for a
+     report with no AP filter - the list Summary and BOM count. */
+  function coverApList(r, ctx) {
+    if (ctx && ctx.aps && r && !r.noApFilter) return ctx.aps;
+    return proj.accessPoints;
+  }
+
+  /* The total, and directly beneath it each model with how many of it, most
+     first. Keyed on vendor and model apart, so two vendors' same-named part
+     stay two lines, and never cut short: a list that stops at N has to be
+     added up by hand to find out what it left out. */
+  function coverApStat(aps, countLabel) {
+    var counts = {}, labels = {}, keys = [];
+    aps.forEach(function (ap) {
+      var k = (ap.vendor || '') + '\u0000' + (ap.model || '');
+      if (!(k in counts)) { counts[k] = 0; labels[k] = apModelDesignator(ap); keys.push(k); }
+      counts[k]++;
+    });
+    keys.sort(function (a, b) {
+      return (counts[b] - counts[a]) || labels[a].localeCompare(labels[b]);
+    });
+    var models = keys.length
+      ? '<table class="rep-cover-models"><tbody>' + keys.map(function (k) {
+          return '<tr><td class="rep-cover-model">' + WD.esc(labels[k]) + '</td>'
+            + '<td class="rep-cover-model-n">' + counts[k] + '</td></tr>';
+        }).join('') + '</tbody></table>'
+      : '';
+    return '<div class="rep-cover-stat rep-cover-stat--aps"><b>' + aps.length + '</b><span>'
+      + WD.esc(coverCountLabel(aps.length, countLabel)) + '</span>' + models + '</div>';
+  }
+
   /* "1 ACCESS POINTS" - the label is a plural noun and the count is one. */
   function coverCountLabel(count, label) {
     var l = label || 'Access points';
@@ -7762,7 +7802,7 @@
   }
 
   function renderPlacementReport(aps, opts, ctx) {
-    var head = opts.cover ? ctx.cover(aps.length, ctx.dateStr, 'Access points')
+    var head = opts.cover ? ctx.cover(aps, ctx.dateStr, 'Access points')
                           : ctx.inlineHeader(aps.length, ctx.dateStr, 'Access points');
     // Carried over from Predictive Design when the two templates merged, so
     // nobody who relied on it lost it.
@@ -7973,7 +8013,7 @@
   function renderSummaryReport(aps, opts, ctx) {
 
 
-    var head = opts.cover ? ctx.cover(proj.accessPoints.length, ctx.dateStr, 'Access points')
+    var head = opts.cover ? ctx.cover(proj.accessPoints, ctx.dateStr, 'Access points')
                           : ctx.inlineHeader(proj.accessPoints.length, ctx.dateStr, 'Access points');
 
 
@@ -8162,7 +8202,7 @@
 
   function renderBomReport(aps, opts, ctx) {
 
-    var head = opts.cover ? ctx.cover(proj.accessPoints.length, ctx.dateStr, 'Access points')
+    var head = opts.cover ? ctx.cover(proj.accessPoints, ctx.dateStr, 'Access points')
                           : ctx.inlineHeader(proj.accessPoints.length, ctx.dateStr, 'Access points');
 
     var externalOnly = !!opts.externalOnly;
@@ -8964,7 +9004,7 @@
     var result = compareProjects(baseline, proj, { threshold: threshold });
 
     var head = opts.cover
-      ? ctx.cover(proj.accessPoints.length, ctx.dateStr, 'Access points', opts, ctx,
+      ? ctx.cover(proj.accessPoints, ctx.dateStr, 'Access points', opts, ctx,
                   [['Before', baselineName], ['After', fileName]])
       : ctx.inlineHeader(proj.accessPoints.length, ctx.dateStr, 'Access points');
 
@@ -9564,7 +9604,7 @@
 
   function renderDesignReviewReport(aps, opts, ctx) {
     var head = opts.cover
-      ? ctx.cover(aps.length, ctx.dateStr, 'Access points reviewed')
+      ? ctx.cover(aps, ctx.dateStr, 'Access points reviewed')
       : ctx.inlineHeader(aps.length, ctx.dateStr, 'Access points reviewed');
     var res = designReview(proj, aps, drOptions(opts));
     var shown = res.findings.filter(function (f) {
@@ -9914,7 +9954,7 @@
 
   function renderAimReport(aps, opts, ctx) {
     var head = opts.cover
-      ? ctx.cover(aps.length, ctx.dateStr, 'Access points to aim')
+      ? ctx.cover(aps, ctx.dateStr, 'Access points to aim')
       : ctx.inlineHeader(aps.length, ctx.dateStr, 'Access points to aim');
 
     if (!aps.length) {
@@ -10202,7 +10242,7 @@
 
   function renderCoverageReport(aps, opts, ctx) {
     var head = opts.cover
-      ? ctx.cover(aps.length, ctx.dateStr, 'Access points')
+      ? ctx.cover(aps, ctx.dateStr, 'Access points')
       : ctx.inlineHeader(aps.length, ctx.dateStr, 'Access points');
 
     var byFloor = groupApsByFloor(aps, ctx);
@@ -10823,7 +10863,7 @@
 
   function renderApLocationReport(aps, opts, ctx) {
     var head = opts.cover
-      ? ctx.cover(aps.length, ctx.dateStr, 'Access points', opts, ctx)
+      ? ctx.cover(aps, ctx.dateStr, 'Access points', opts, ctx)
       : ctx.inlineHeader(aps.length, ctx.dateStr, 'Access points');
 
     var byFloor = groupApsByFloor(aps, ctx);

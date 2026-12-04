@@ -6409,23 +6409,36 @@ body.tool-report {
 
 .rep-cover-stats {
   display: flex; gap: 60px; margin-bottom: 28px;
+  align-items: flex-start;
 }
 
 .rep-cover-stat {
   display: flex; flex-direction: column; align-items: center; gap: 2px;
 }
 
-.rep-cover-stat b {
+.rep-cover-stat > b {
   font-size: 40px; font-weight: 700; color: #111; line-height: 1;
 }
 
-[data-theme="dark"] .rep-cover-stat b { color: var(--text); }
+[data-theme="dark"] .rep-cover-stat > b { color: var(--text); }
 
-.rep-cover-stat span {
+.rep-cover-stat > span {
   font-size: 11px; letter-spacing: 0.6px; text-transform: uppercase; color: #666;
 }
 
-[data-theme="dark"] .rep-cover-stat span { color: var(--text-2); }
+[data-theme="dark"] .rep-cover-stat > span { color: var(--text-2); }
+
+/* Each AP model and how many, directly under the AP total. The colour is the
+   cover's own, so it follows the theme on screen and prints black. */
+.rep-cover-models {
+  margin-top: var(--sp-3); border-collapse: collapse;
+  font-size: var(--fs-body); color: inherit; text-align: left;
+}
+.rep-cover-models td { padding: 2px 0; vertical-align: baseline; }
+.rep-cover-models .rep-cover-model-n {
+  padding-left: var(--sp-4); text-align: right;
+  font-weight: 700; font-variant-numeric: tabular-nums;
+}
 
 .rep-cover-date {
   font-size: 12px; color: #666;
@@ -7705,8 +7718,8 @@ body.wd-has-stale-banner { padding-top: 52px; }
      printed L P L L L L L for six pages. Chromium clamps it and never showed
      the fault. */
   .rep-cover.is-landscape { min-height: 6.75in !important; }
-  .rep-cover-stat b { color: #111 !important; }
-  .rep-cover-stat span { color: #666 !important; }
+  .rep-cover-stat > b { color: #111 !important; }
+  .rep-cover-stat > span { color: #666 !important; }
   .rep-cover-date { color: #666 !important; border-top-color: #eee !important; }
 
   .rep-doc-foot { margin-top: 0 !important; padding: 6px 0 !important; color: #888 !important; }
