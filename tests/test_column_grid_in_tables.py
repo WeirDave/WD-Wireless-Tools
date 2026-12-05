@@ -112,6 +112,8 @@ function floorsInScope() {
   return (proj.floorPlans || []).map(function (fp, idx) { return { fp: fp, idx: idx }; });
 }
 const REPORT_FOOTER = '<footer></footer>';
+function renderReportFooter() { return REPORT_FOOTER; }
+function floorTitle(fp) { return (fp && fp.name) || 'Floor plan'; }
 
 const ctx = {
   report: { docName: 'Test' },

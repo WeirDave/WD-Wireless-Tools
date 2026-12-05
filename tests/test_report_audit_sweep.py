@@ -125,6 +125,13 @@ function el(tag, classes, attrs) {
     if (c.parentElement) c.parentElement.children.splice(c.parentElement.children.indexOf(c), 1);
     c.parentElement = n; n.children.push(c); c.order = order++; return c;
   };
+  n.remove = () => {
+    if (n.parentElement) n.parentElement.children.splice(n.parentElement.children.indexOf(n), 1);
+    n.parentElement = null;
+  };
+  Object.defineProperty(n, 'lastElementChild', { get() {
+    return n.children[n.children.length - 1] || null;
+  }});
   Object.defineProperty(n, 'previousElementSibling', { get() {
     const sib = n.parentElement ? n.parentElement.children : [];
     return sib[sib.indexOf(n) - 1] || null;
@@ -199,16 +206,31 @@ class TheCoverAndFooterFollowTheSheetsThatPrint(ReportCase):
     def test_the_footer_moves_into_a_landscape_last_page(self):
         self.run_block(FAKE_DOM + r"""
           const seatFooter = E('seatFooter');
+          const table = section(true, 'loc-table:fl-0');
+          const root = footer();
+          const host = adopt(el('DIV'), [cover(), section(false), table, root]);
+          seatFooter(host);
+          check('the document footer is inside the last page', root.parentElement === table);
+          check('nothing follows the last page at the root',
+                host.children[host.children.length - 1] === table);
+        """)
+
+    def test_a_last_page_that_ends_with_the_footer_gets_no_second_one(self):
+        """The AP notes pages end with the report's footer. Seating the
+        document's own under them printed the same line twice on the last
+        sheet of every report that ends with notes."""
+        self.run_block(FAKE_DOM + r"""
+          const seatFooter = E('seatFooter');
           const notes = section(true, 'notes:fl-0');
           const inner = footer();                    // the notes page's own footer
           notes.appendChild(inner);
           const root = footer();
           const host = adopt(el('DIV'), [cover(), section(false), notes, root]);
           seatFooter(host);
-          check('the document footer is inside the notes page', root.parentElement === notes);
-          check('the notes page keeps its own footer', inner.parentElement === notes);
-          check('nothing follows the notes page at the root',
-                host.children[host.children.length - 1] === notes);
+          eq('one footer in the notes page', notes.children.length, 1);
+          check('and it is the one the page carried', notes.children[0] === inner);
+          check('the document footer is gone, not left at the root',
+                root.parentElement === null && host.children[host.children.length - 1] === notes);
         """)
 
     def test_the_footer_stays_put_after_a_portrait_last_page(self):

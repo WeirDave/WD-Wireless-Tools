@@ -50,7 +50,7 @@ const M_TO_FT = 3.28084;
    assertion about is the shipped code or it is nothing. */
 eval(slice('  function fmtLength(meters, opts, digits)', '\n  function formatReadableDate('));
 // The overlay names each changed AP with the shipped label rule, not a copy.
-eval(slice('  var SHORT_LABEL_MAX', '\n  /* A floor plan imported from CAD'));
+eval(slice('  var SHORT_LABEL_MAX', "\n  /* What an antenna's stored radiation pattern"));
 function radioIsDirectional(r) { return !!(r && typeof r.antennaDirection === 'number'); }
 function floorPlanImageUrl(fp) { return 'blob:' + fp.id; }
 function apNotesPages() { return '<!--notes-->'; }
@@ -63,6 +63,7 @@ function planPageOpen() { return '<section class="rep-floor-section">'; }
 function sortedFloorOrder() { return proj.floorPlans.slice(); }
 const REPORT_FOOTER = '<footer class="rep-doc-foot"></footer>';
 function renderReportFooter() { return REPORT_FOOTER; }
+function floorTitle(fp) { return (fp && fp.name) || 'Floor plan'; }
 // unitsOf falls back to the Settings unit when a report has no units option.
 var unitsPref = 'feet';
 

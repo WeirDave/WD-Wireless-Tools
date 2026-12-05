@@ -93,7 +93,7 @@ class EveryCoverListsTheModelsUnderTheTotal(ReportCase):
           const st = apStat(withCover('location', { inclOmni: true }));
           eq('nothing merged or dropped', st && st.models, [
             ['Vendo · V-100', 5], ['Vendo · V-200E', 3],
-            ['Othera · V-100', 1], ['Unknown model', 1], ['Vendo', 1]]);
+            ['Othera · V-100', 1], ['Unknown model', 1], ['Vendo · Unknown model', 1]]);
           eq('and the lines still add up', st && st.models.reduce((n, m) => n + m[1], 0), 11);
         """)
 

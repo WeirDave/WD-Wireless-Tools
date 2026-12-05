@@ -37,6 +37,11 @@ if (a < 0 || b < 0) throw new Error('the BOM renderer moved');
 
 const WD = { esc: s => String(s), escAttr: s => String(s) };
 const REPORT_FOOTER = '';
+function renderReportFooter() { return REPORT_FOOTER; }
+function shortFloorLabel(n) { return n; }
+{ const m = source.indexOf('  function modelMissingLast(');
+  if (m < 0) throw new Error('modelMissingLast moved');
+  (0, eval)(source.slice(m, source.indexOf('\n  }\n', m) + 4)); }
 function apNotesPages() { return ''; }
 function heatmapSection() { return ''; }
 function renderAntennaTable() { return '<table></table>'; }

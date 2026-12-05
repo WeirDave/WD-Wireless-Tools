@@ -7317,10 +7317,15 @@ body.wd-has-stale-banner { padding-top: 52px; }
   font-size: 12px; color: var(--text-2); line-height: 1.45;
   margin: 6px 0 10px; max-width: 46em;
 }
+/* A chip keeps to one line while it fits and wraps inside its own border when
+   it does not. It was nowrap, and an antenna change - two part numbers of up
+   to fifty characters each - ran past the What changed column and was cut off
+   at the edge of the sheet. */
 .rep-chg {
   display: inline-block; font-size: 11px; line-height: 1.5;
   padding: 0 6px; margin: 1px 3px 1px 0; border-radius: var(--r-md);
-  border: 1px solid var(--text-3); white-space: nowrap;
+  border: 1px solid var(--text-3);
+  max-width: 100%; box-sizing: border-box; overflow-wrap: anywhere;
 }
 .rep-chg--moved   { border-color: var(--amber, var(--amber)); }
 .rep-chg--renamed { border-color: var(--text-3); }
@@ -7534,6 +7539,19 @@ body.wd-has-stale-banner { padding-top: 52px; }
   }
   .rep-overview-plan[data-seg="1"] img { width: 100% !important; height: 100% !important; }
   .rep-overview-plan:not([data-seg="1"]) img { width: 100%; height: auto; }
+  /* The plan and its markers share one grid cell, so the markers are sized by
+     the same box as the image they are drawn on. As an absolutely positioned
+     layer the SVG took its size from the portrait width in Firefox while the
+     image beside it filled the landscape sheet: every AP number, coverage
+     cell, channel label and section shading printed at about 87% of the plan,
+     pulled towards its top left corner, and a zoomed section was squeezed
+     sideways. Chromium was unaffected. Measured by printing through Firefox's
+     own Save to PDF. */
+  .rep-overview-plan { display: grid !important; }
+  .rep-overview-plan > img, .rep-overview-plan > svg {
+    grid-area: 1 / 1; position: static !important; width: 100% !important;
+  }
+  .rep-overview-plan > svg { height: 100% !important; }
   .rep-overview-key { color: #555 !important; page-break-before: avoid; }
   .rep-seg-floor { color: #111 !important; page-break-after: avoid; break-after: avoid; }
   .rep-orient { display: none !important; }
@@ -8745,6 +8763,13 @@ body.tool-guide {
 @media print {
   .rep-matchline { stroke: #b71c1c !important; opacity: 1 !important; }
   .rep-matchline-edge { color: #b71c1c !important; }
+  /* The gutter is the wrapper's padding, so the wrapper has to be the plan's
+     width plus that padding. Firefox laid it out at the portrait width on a
+     landscape sheet while the plan filled the landscape one, so the right-hand
+     label printed inside the drawing - where an AP label could cover it - and
+     the top and bottom ones off-centre. Shrunk to the plan, every label sits
+     beside the edge it names, the same in every browser. */
+  .rep-seg-plan-wrap { width: fit-content; margin-left: auto; margin-right: auto; }
 }
 .rep-seg-locator-other { fill: none; stroke: rgba(120,130,140,0.55); }
 .rep-seg-locator-label {

@@ -372,6 +372,32 @@ class ThePlacementMapKeepsEveryNumberReadable(ReportCase):
           check('the off-plan AP is named: ' + note, /1 AP lies outside the floor plan[^:]*: Zed-OffPlan/.test(note));
         """)
 
+    def test_every_radio_is_on_the_label_as_the_table_writes_it(self):
+        """"Add channel & TX power to each label" printed the first radio only:
+        on a tri-band AP the 2.4 GHz one, "ch 11 · 10 dBm". A bonded channel
+        was "36+40" on the label and "36/40" in the AP Installation table."""
+        self.run_block(KIT + r"""
+          const p = build([floor('f1', 'Level', 1500, 1000)], [
+            { n: 1, x: 300, y: 300, radios: [{ ant: 'omni1', tx: 18 }, { ant: 'omni1', tx: 10 }, { ant: 'omni1', tx: 18 }] },
+            { n: 2, x: 900, y: 600, radios: [{ ant: 'omni1', tx: 17 }, { ant: 'omni1', tx: 17 }] }]);
+          // Listed out of band order on purpose: 5 GHz, 2.4 GHz, 6 GHz.
+          p.radios[0].channelByCenterFrequencyDefinedNarrowChannels = [5180, 5200];
+          p.radios[1].channelByCenterFrequencyDefinedNarrowChannels = [2462];
+          p.radios[2].channelByCenterFrequencyDefinedNarrowChannels = [6135];
+          p.radios[3].channelByCenterFrequencyDefinedNarrowChannels = [2412];
+          p.radios[4].channelByCenterFrequencyDefinedNarrowChannels = [5745];
+          open(p);
+          const html = render('placement', { labelRadio: true });
+          const subs = [...html.matchAll(/<text class="rep-mark-sub"[^>]*>([^<]*)</g)].map(m => m[1]);
+          check('the tri-band AP names all three radios in band order, with the width: ' + subs,
+                subs.indexOf('ch 11, 36/40, 37 · 10, 18, 18 dBm') >= 0);
+          check('one figure when every radio has the same power: ' + subs,
+                subs.indexOf('ch 1, 149 · 17 dBm') >= 0);
+          check('no frequency and no "+" notation: ' + subs, !subs.some(t => /\+|2462|5180/.test(t)));
+          const loc = render('location', { inclOmni: true });
+          check('the Installation table writes the same bonded channel', loc.indexOf('36/40 <span') >= 0);
+        """)
+
     def test_tx_power_keeps_its_decimal(self):
         self.run_block(KIT + r"""
           const p = build([floor('f1', 'Level', 1500, 1000)], [

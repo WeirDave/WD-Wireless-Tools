@@ -181,6 +181,7 @@ class TheCoverFollowsTheReport(_NodeProbe):
           eval(fn('function orientPickerHtml(') + fn('function coverCountLabel(')
             + fn('function coverFloorCount(') + fn('function coverApList(')
             + fn('function coverApStat(') + fn('function apModelDesignator(')
+            + fn('function modelMissingLast(')
             + fn('function renderCover('));
           globalThis.WD = { esc: String, escAttr: String };
           const aps = [{ model: 'M1' }, { model: 'M1' }, { model: 'M2' }];

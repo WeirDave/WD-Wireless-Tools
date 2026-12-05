@@ -65,15 +65,12 @@ class FrequencyToChannel(unittest.TestCase):
 
 
 class TheMarkerLabelConverts(unittest.TestCase):
-    """Asserted on the source: both surfaces must go through the same helper."""
+    """The label is rendered and read in test_report_placement_aim.py
+    (`EveryRadioOnTheLabel`): it prints channel numbers, every live radio's,
+    in the notation the AP Installation table uses."""
 
     def setUp(self):
         self.js = REPORT_JS.read_text(encoding="utf-8")
-
-    def test_the_marker_label_converts_before_printing_ch(self):
-        start = self.js.index("function apMarkerLabel(")
-        block = self.js[start:start + 1600]
-        self.assertIn("'ch ' + ch.map(freqToChannel)", block)
 
     def test_no_surface_prints_a_raw_frequency_after_the_word_ch(self):
         """The regression: any `'ch ' + <frequencies>` without the conversion."""
