@@ -1560,9 +1560,9 @@ building and AP count. Every floor starts ticked.
 - **Only** beside a floor includes that floor and leaves every other floor out.
 - **All floors** ticks every floor; **None** clears them all.
 - The steps after it follow the choice: **Configure grid…** and **Set up
-  column grid…** list only the floors that are in, and their buttons count
-  only those floors. With every floor cleared they report that no floors are
-  included rather than opening.
+  column grid…** list only the floors that are in, and the column grid option
+  names only those floors. With every floor cleared they report that no floors
+  are included rather than opening.
 - APs that sit on no floor plan have their own **(No floor plan)** row.
 - When floors are left out, the cover (or the header, if the cover is off) adds
   a **Floors** line naming the ones included.
@@ -1660,25 +1660,35 @@ structural column grid, not the section grid above.
 - **AP Placement Map**: **Add the column grid reference to each label** puts it
   on a second line under each marker. Off by default.
 
-Neither adds anything until at least one floor is set up. The
-**Set up column grid…** row has a button that reads *Not set up*, then
-*2 of 3 floors* and so on.
+Neither adds anything until at least one floor is set up, and the option's
+row says so: *No floor has a column grid yet*, *Set up for Level 1. Not set up
+for Mezzanine*, or *Set up for all 2 floors*. The **Set up column grid…**
+button sits under it. Ticking the option while no floor is set up opens the
+setup, and saving a floor turns the option on for the report you are
+configuring.
 
 **Setting a floor up.** Nothing is read off the drawing; you click two points
 and name them.
 
-1. Press the button on the **Set up column grid…** row and pick the floor
-   from the **Floors** list down the left (a **Floor plan** dropdown when the
-   report has more than 20 floors). A tick beside a floor means it is set up.
-2. Press **1. Click an intersection**, click a point where a lettered line
-   crosses a numbered one, and type its name. `A-1`, `A1` and `a 1` read the
-   same.
-3. Press **2. Click another** and do the same, as far from the first as you
-   can. It must differ in both letter and number.
+1. Press **Set up column grid…** and pick the floor from the **Floors** list
+   down the left (a **Floor plan** dropdown when the report has more than 20
+   floors). A tick beside a floor means it is set up; the others say
+   *Not set up*.
+2. Click a point on the plan where a lettered line crosses a numbered one,
+   and type its name. `A-1`, `A1` and `a 1` read the same. The point is
+   labelled on the plan, for example *1 · A-1*.
+3. Click a second intersection and name it, as far from the first as you can.
+   It must differ in both letter and number. To move a point, press its
+   button (*1. Move this point*) and click the plan again.
 4. Check the grid drawn over the plan. If it does not sit on the columns,
    switch **Letters run** between **Across the plan** and **Down the plan**.
-5. Press **Save this floor**. Each floor is set up separately — a mezzanine
-   rarely shares the slab's column lines.
+5. Press **Save this floor**. The line beside the floor changes from
+   *not saved yet* to *saved*. Each floor is set up separately — a mezzanine
+   rarely shares the slab's column lines. **Close** asks before leaving
+   points that have not been saved.
+
+On the AP Placement Map, the key under a floor plan that prints references
+explains them: *A-1 under a number: the nearest column-grid intersection*.
 
 **When to leave it off.** This assumes one regular grid square to the sheet.
 For an interrupted bay, a rotated grid, or a building with two grids, the drawn

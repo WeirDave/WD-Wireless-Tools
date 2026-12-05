@@ -83,6 +83,9 @@ class ConfigureChangesOnlyThisReport(unittest.TestCase):
         const refreshRememberedState = () => {};
         const renderApFilter = () => {};
         const scheduleAutoSave = () => {};
+        // The column grid option opens its setup when ticked with no grid.
+        const gridRefOptionId = () => 'gridRef';
+        const anyFloorHasGrid = () => true;
         const window = {};
         let configureDirty = false;
         eval(src.slice(a, b));
