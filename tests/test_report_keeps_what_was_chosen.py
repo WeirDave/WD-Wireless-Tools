@@ -204,11 +204,14 @@ class TheTitleOnThePageIsTheNameOnTheFile(ReportCase):
           E('(function(){ fileName = "Main Campus - Building C.esx"; projectFolder = ""; })')();
           document.getElementById('optCover').checked = true;
           let html = render('summary', {});
-          eq('cover title', (html.match(/rep-cover-title">([^<]*)/) || [])[1], 'Main Campus - Building C');
+          // The report is the headline and the project the line beneath it.
+          eq('cover title', (html.match(/rep-cover-title">([^<]*)/) || [])[1], 'Site Summary');
+          eq('cover project', (html.match(/rep-cover-project">([^<]*)/) || [])[1], 'Main Campus - Building C');
           eq('document title', document.title, 'Report - Site Summary - Main Campus - Building C');
           document.getElementById('optCover').checked = false;
           html = render('summary', {});
-          eq('header strip title', (html.match(/rep-doc-title">([^<]*)/) || [])[1], 'Main Campus - Building C');
+          eq('header strip title', (html.match(/rep-doc-title">([^<]*)/) || [])[1], 'Site Summary');
+          eq('header strip project', (html.match(/rep-doc-project"><b>Project:<\/b> ([^<]*)/) || [])[1], 'Main Campus - Building C');
           html = render('location', {});
           eq('footer title', (html.match(/rep-foot-title">([^<]*)/) || [])[1], 'AP Installation — Main Campus - Building C');
         """)
@@ -219,7 +222,7 @@ class TheTitleOnThePageIsTheNameOnTheFile(ReportCase):
           E('(function(){ fileName = "final.esx"; projectFolder = "Invented Clinic North"; })')();
           document.getElementById('optCover').checked = true;
           const html = render('summary', {});
-          eq('cover title', (html.match(/rep-cover-title">([^<]*)/) || [])[1], 'Invented Clinic North');
+          eq('cover project', (html.match(/rep-cover-project">([^<]*)/) || [])[1], 'Invented Clinic North');
           eq('document title', document.title, 'Report - Site Summary - Invented Clinic North');
         """)
 

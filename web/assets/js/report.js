@@ -5477,7 +5477,16 @@
   // headline is something else (interferers). A list prints its total with
   // a line per model beneath it; a number keeps its headline and the cover
   // states the report's APs beside it, so every cover carries both.
-  function renderCover(count, dateStr, r, countLabel, opts, ctx, extraRows) {
+  //
+  // The headline is the report, not the project. Nine covers that led with the
+  // same project name in the same type differed only by a line of small rose
+  // capitals, so a stack of them had to be read to be sorted. The project is
+  // the line beneath.
+  //
+  // lead: { n, label, parts: [[label, n], ...] } - the figure this report is
+  // about (findings, changes, external antennas), printed first. Without one
+  // every cover's figures were the same APs and floor plans.
+  function renderCover(count, dateStr, r, countLabel, opts, ctx, extraRows, lead) {
     var apList = Array.isArray(count) ? count : null;
     var logo = (coverImage && coverImage.url)
       ? '<div class="rep-cover-logo-wrap"><img class="rep-cover-logo" src="' + WD.escAttr(coverImage.url) + '" alt="Cover image"></div>'
@@ -5502,10 +5511,12 @@
     return '<section class="rep-cover rep-oriented" data-page-key="cover" data-page-kind="cover">'
       + orientPickerHtml('cover', opts || {})
       + logo
-      + '<div class="rep-cover-brand"><img class="rep-brand-icon" src="../assets/report-v8.0-560x560.png" alt=""> ' + WD.esc(r.coverBrand) + '</div>'
-      + '<h1 class="rep-cover-title">' + WD.esc(siteName()) + '</h1>'
+      + '<div class="rep-cover-brand"><img class="rep-brand-icon" src="../assets/report-v8.0-560x560.png" alt=""> WD Report</div>'
+      + '<h1 class="rep-cover-title">' + WD.esc(r.docName) + '</h1>'
+      + '<div class="rep-cover-project">' + WD.esc(siteName()) + '</div>'
       + meta
       + '<div class="rep-cover-stats">'
+      +   (lead ? coverLeadStat(lead) : '')
       +   (apList
             ? coverApStat(apList, countLabel)
             : '<div class="rep-cover-stat"><b>' + count + '</b><span>' + WD.esc(coverCountLabel(count, countLabel)) + '</span></div>'
@@ -5552,6 +5563,48 @@
       + WD.esc(coverCountLabel(aps.length, countLabel)) + '</span>' + models + '</div>';
   }
 
+  /* A report's own figure, laid out like the AP total: the number, its label,
+     and what it is made of beneath. A part of nought is still listed - "Fix 0"
+     is the news on a design review. */
+  function coverLeadStat(lead) {
+    var parts = (lead.parts || []).length
+      ? '<table class="rep-cover-models"><tbody>' + lead.parts.map(function (p) {
+          return '<tr><td class="rep-cover-model">' + WD.esc(p[0]) + '</td>'
+            + '<td class="rep-cover-model-n">' + p[1] + '</td></tr>';
+        }).join('') + '</tbody></table>'
+      : '';
+    return '<div class="rep-cover-stat rep-cover-stat--lead"><b>' + lead.n + '</b><span>'
+      + WD.esc(lead.label) + '</span>' + parts + '</div>';
+  }
+
+  /* The line every printed sheet carries, so a sheet taken out of the stack
+     still says which report, which project and which revision it belongs to.
+     Chromium prints it in the page margin from --rep-running, with the sheet
+     number beside it; Firefox has no margin boxes, and prints the fixed-
+     position copy appended here on every sheet instead (wd-tools.css,
+     "running line"). */
+  function runningLineParts(r, opts) {
+    var right = [];
+    if (opts && opts.revision) right.push('Revision ' + opts.revision);
+    if (opts && opts.confidential) right.push('Confidential');
+    return { left: r.docName + ' \u00b7 ' + siteName(), right: right.join(' \u00b7 ') };
+  }
+  function cssString(s) {
+    return '"' + String(s).replace(/\\/g, '\\\\').replace(/"/g, '\\"').replace(/[\r\n]+/g, ' ') + '"';
+  }
+  function seatRunningLine(host, r, opts) {
+    var p = runningLineParts(r, opts);
+    var line = document.createElement('div');
+    line.className = 'rep-running-line';
+    line.setAttribute('aria-hidden', 'true');
+    line.innerHTML = '<span>' + WD.esc(p.left) + '</span><span>' + WD.esc(p.right) + '</span>';
+    host.appendChild(line);
+    // The page context inherits from the root, so that is where it has to be.
+    var rootStyle = document.documentElement && document.documentElement.style;
+    if (rootStyle && rootStyle.setProperty) rootStyle.setProperty('--rep-running',
+      cssString(p.right ? p.left + ' \u00b7 ' + p.right : p.left));
+  }
+
   /* "1 ACCESS POINTS" - the label is a plural noun and the count is one. */
   function coverCountLabel(count, label) {
     var l = label || 'Access points';
@@ -5568,7 +5621,7 @@
      are the four things a reader of a printed sheet asks "whose is this" of,
      and turning the cover off took them with it; only Revision survived, in
      the footer. */
-  function renderInlineHeader(count, dateStr, r, countLabel, opts, ctx) {
+  function renderInlineHeader(count, dateStr, r, countLabel, opts, ctx, lead) {
     var rows = [];
     if (opts) {
       if (opts.clientName) rows.push('<span><b>Client:</b> ' + WD.esc(opts.clientName) + '</span>');
@@ -5578,9 +5631,11 @@
     }
     if (floorScopeActive(r)) rows.push('<span><b>Floors:</b> ' + WD.esc(floorScopeLabel()) + '</span>');
     return '<header class="rep-doc-head">'
-      + '<div class="rep-doc-brand"><img class="rep-brand-icon" src="../assets/report-v8.0-560x560.png" alt=""> ' + WD.esc(r.coverBrand) + '</div>'
-      + '<h1 class="rep-doc-title">' + WD.esc(siteName()) + '</h1>'
+      + '<div class="rep-doc-brand"><img class="rep-brand-icon" src="../assets/report-v8.0-560x560.png" alt=""> WD Report</div>'
+      + '<h1 class="rep-doc-title">' + WD.esc(r.docName) + '</h1>'
       + '<div class="rep-doc-meta">'
+      + '<span class="rep-doc-project"><b>Project:</b> ' + WD.esc(siteName()) + '</span>'
+      + (lead ? '<span><b>' + WD.esc(lead.label) + ':</b> ' + lead.n + '</span>' : '')
       + '<span><b>' + WD.esc(countLabel || 'APs') + ':</b> ' + count + '</span>'
       + '<span><b>Floor plans:</b> ' + coverFloorCount(r, ctx) + '</span>'
       + '<span><b>Generated:</b> ' + WD.esc(dateStr) + '</span>'
@@ -5592,6 +5647,9 @@
     var host = document.getElementById('reportCanvas');
     var r = currentReport();
     syncDocTitle();
+    // A page that says why there is no report has no report to name in its margin.
+    var rootStyle = document.documentElement && document.documentElement.style;
+    if (rootStyle && rootStyle.removeProperty) rootStyle.removeProperty('--rep-running');
     if (!proj.accessPoints.length && !r.noApFilter) {
       /* "Drop an .esx" is for when none is open. With one open and no APs in
          it, that sent someone to re-open the file they had just opened. */
@@ -5639,11 +5697,11 @@
       /* Six reports called this without their options, so their cover never
          printed Client, Prepared by or Project ref and its orientation
          picker read an empty set. A cover always belongs to this render. */
-      cover: function (count, ds, label, opts2, ctx2, extraRows) {
-        return renderCover(count, ds, r, label, opts2 || opts, ctx2 || ctx, extraRows);
+      cover: function (count, ds, label, opts2, ctx2, extraRows, lead) {
+        return renderCover(count, ds, r, label, opts2 || opts, ctx2 || ctx, extraRows, lead);
       },
-      inlineHeader: function (count, ds, label, opts2, ctx2) {
-        return renderInlineHeader(count, ds, r, label, opts2 || opts, ctx2 || ctx);
+      inlineHeader: function (count, ds, label, opts2, ctx2, lead) {
+        return renderInlineHeader(count, ds, r, label, opts2 || opts, ctx2 || ctx, lead);
       },
       primaryRadio: primaryRadio,
       compass: compass, metersToFt: metersToFt, fmt: fmt,
@@ -5663,6 +5721,7 @@
       floorScopedRender = false;
     }
     dropPrintWhitespace(host);
+    seatRunningLine(host, r, opts);
     // Every report, not only the one whose postRender happened to ask.
     applyPageOrientation(host, opts);
     document.title = reportDocTitle();
@@ -8252,8 +8311,27 @@
 
   function renderBomReport(aps, opts, ctx) {
 
-    var head = opts.cover ? ctx.cover(proj.accessPoints, ctx.dateStr, 'Access points')
-                          : ctx.inlineHeader(proj.accessPoints.length, ctx.dateStr, 'Access points');
+    /* The other thing a bill of materials orders: antennas bought separately
+       from the AP, by part, counted the way the Antenna quantities table counts
+       them (live Wi-Fi radios). Integrated antennas come with the AP and are
+       not a separate order, so a project of only those has no such figure. */
+    var extParts = {}, extTotal = 0;
+    proj.radios.forEach(function (r) {
+      if (!drIsLiveWifi(r)) return;
+      var a = r.antennaTypeId && proj.antennas[r.antennaTypeId];
+      if (!a || a.apCoupling !== 'EXTERNAL_ANTENNA') return;
+      var name = a.name || a.id;
+      extParts[name] = (extParts[name] || 0) + 1;
+      extTotal += 1;
+    });
+    var lead = extTotal ? {
+      n: extTotal, label: 'External antennas',
+      parts: Object.keys(extParts).sort(function (x, y) {
+        return extParts[y] - extParts[x] || x.localeCompare(y);
+      }).map(function (k) { return [k, extParts[k]]; })
+    } : null;
+    var head = opts.cover ? ctx.cover(proj.accessPoints, ctx.dateStr, 'Access points', null, null, null, lead)
+                          : ctx.inlineHeader(proj.accessPoints.length, ctx.dateStr, 'Access points', null, null, lead);
 
     var externalOnly = !!opts.externalOnly;
 
@@ -9067,10 +9145,14 @@
     if (!isFinite(threshold) || threshold < 0) threshold = DEFAULT_MOVE_THRESHOLD_M;
     var result = compareProjects(baseline, proj, { threshold: threshold });
 
+    var lead = { n: result.added.length + result.removed.length + result.changed.length,
+                 label: 'Changes',
+                 parts: [['APs added', result.added.length], ['APs removed', result.removed.length],
+                         ['APs changed', result.changed.length]] };
     var head = opts.cover
       ? ctx.cover(proj.accessPoints, ctx.dateStr, 'Access points', opts, ctx,
-                  [['Before', baselineName], ['After', fileName]])
-      : ctx.inlineHeader(proj.accessPoints.length, ctx.dateStr, 'Access points');
+                  [['Before', baselineName], ['After', fileName]], lead)
+      : ctx.inlineHeader(proj.accessPoints.length, ctx.dateStr, 'Access points', opts, ctx, lead);
 
     /* ── which two files, in which order ─────────────────────────────────── */
     var nBefore = baseline.accessPoints.length;
@@ -9670,9 +9752,6 @@
   }
 
   function renderDesignReviewReport(aps, opts, ctx) {
-    var head = opts.cover
-      ? ctx.cover(aps, ctx.dateStr, 'Access points reviewed')
-      : ctx.inlineHeader(aps.length, ctx.dateStr, 'Access points reviewed');
     var res = designReview(proj, aps, drOptions(opts));
     var shown = res.findings.filter(function (f) {
       return opts.showNotes !== false || f.severity !== 'note';
@@ -9682,6 +9761,13 @@
     // Note tile still said 15, and the three tiles summed to more than the page.
     var counts = { fix: 0, check: 0, note: 0 };
     shown.forEach(function (f) { counts[f.severity] += f.rows.length; });
+    var lead = { n: counts.fix + counts.check + (opts.showNotes !== false ? counts.note : 0),
+                 label: 'Findings',
+                 parts: [['Fix', counts.fix], ['Check', counts.check]]
+                   .concat(opts.showNotes !== false ? [['Note', counts.note]] : []) };
+    var head = opts.cover
+      ? ctx.cover(aps, ctx.dateStr, 'Access points reviewed', null, null, null, lead)
+      : ctx.inlineHeader(aps.length, ctx.dateStr, 'Access points reviewed', null, null, lead);
     var verdict = counts.fix
       ? counts.fix + ' item' + (counts.fix === 1 ? '' : 's') + ' to fix before this design is handed over.'
       : counts.check
@@ -10021,9 +10107,15 @@
   };
 
   function renderAimReport(aps, opts, ctx) {
+    /* With omni APs included the AP total is not the number to aim: an omni
+       AP has nothing to point. The directional count leads, and the total is
+       labelled as what it is. */
+    var aimed = aps.filter(function (a) { return !apIsOmniOnly(a); }).length;
+    var lead = aimed < aps.length ? { n: aimed, label: 'Directional APs to aim' } : null;
+    var aimCountLabel = lead ? 'Access points' : 'Access points to aim';
     var head = opts.cover
-      ? ctx.cover(aps, ctx.dateStr, 'Access points to aim')
-      : ctx.inlineHeader(aps.length, ctx.dateStr, 'Access points to aim');
+      ? ctx.cover(aps, ctx.dateStr, aimCountLabel, null, null, null, lead)
+      : ctx.inlineHeader(aps.length, ctx.dateStr, aimCountLabel, null, null, lead);
 
     if (!aps.length) {
       return head
@@ -11608,7 +11700,6 @@
       readBy: 'Whoever mounts the hardware, and whoever signs off the design',
       output: 'One page per floor, or several if you turn on section splitting',
       docName: 'AP Placement Map',
-      coverBrand: 'Report \u00b7 AP Placement Map',
       status: 'ready',
       preview: PREVIEW_PLACEMENT,
       bestFor: 'The sheet that goes in the folder or on the wall \u2014 handing an installer where the APs go, dropping a clean placement map into a design package, or handing exact placement to low-voltage installers before construction.',
@@ -11701,7 +11792,6 @@
       readBy: 'Clients, and anyone who will not open a floor plan',
       output: 'One page, whole project',
       docName: 'Site Summary',
-      coverBrand: 'Report · Site Summary',
       status: 'ready',
       preview: PREVIEW_SUMMARY,
       bestFor: 'Client-facing project overview, kickoff decks, quick site-scoping snapshot.',
@@ -11759,7 +11849,6 @@
       readBy: 'Whoever has to go and find them',
       output: 'A scored list, plus per-floor detection maps if you want them',
       docName: 'Interference',
-      coverBrand: 'Report · Interference',
       status: 'ready',
       preview: PREVIEW_HOTSPOT,
       bestFor: 'Security walk-arounds, "someone\'s wide-channel hotspot is stomping the network" incidents, baseline handoffs.',
@@ -11816,7 +11905,6 @@
       readBy: 'Whoever raises the purchase order',
       output: 'Model counts for the project and per floor, plus antennas and mounts',
       docName: 'Bill of Materials',
-      coverBrand: 'Report · Bill of Materials',
       status: 'ready',
       preview: PREVIEW_BOM,
       bestFor: 'Procurement teams sizing purchase orders and cost estimates.',
@@ -11866,7 +11954,6 @@
       readBy: 'Whoever is physically aiming the antennas',
       output: 'One table plus a compass reference page, sized for a clipboard',
       docName: 'Antenna Aim Sheet',
-      coverBrand: 'Report · Antenna Aim',
       status: 'ready',
       preview: PREVIEW_AIM,
       bestFor: 'On-site installers who want one printed page they can carry between mount locations.',
@@ -11930,7 +12017,6 @@
       readBy: 'The designer, before the design goes to the client or the installer',
       output: 'A list of what to fix and what to check, a channel plan per floor, and a channel map per floor',
       docName: 'RF Design Review',
-      coverBrand: 'Report · RF Design Review',
       status: 'ready',
       preview: PREVIEW_DESIGN,
       bestFor: 'Peer review and self-review before hand-off, and the first look at a design somebody else drew.',
@@ -12006,7 +12092,6 @@
       readBy: 'Whoever has to show the build matches the design',
       output: 'A diff, with the changes listed per floor',
       docName: 'Change Report',
-      coverBrand: 'Report · Change / Audit',
       status: 'ready',
       preview: PREVIEW_AUDIT,
       bestFor: 'Post-remediation write-ups, redesign hand-offs, and "prove we did what we said" audits.',
@@ -12060,7 +12145,6 @@
       readBy: 'Clients and budget holders',
       output: 'One overlay per floor',
       docName: 'Coverage Cell Boundary',
-      coverBrand: 'Report · Coverage Cell',
       status: 'ready',
       preview: PREVIEW_COVERAGE,
       bestFor: 'Client presentations, capacity conversations, "why do we need N APs on this floor" justifications.',
@@ -12109,7 +12193,6 @@
       readBy: 'The crew doing the work, and whoever verifies it afterwards',
       output: 'Maps plus tables, so several pages per floor',
       docName: 'AP Installation',
-      coverBrand: 'Report · AP Installation',
       status: 'ready',
       preview: PREVIEW_LOCATION,
       bestFor: 'Installer handoff with placement maps, directional aiming detail, and AP naming verification — handles omni, directional, and mixed buildings in one report.',

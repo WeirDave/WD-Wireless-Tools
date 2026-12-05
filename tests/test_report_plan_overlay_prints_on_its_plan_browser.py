@@ -20,6 +20,14 @@ the sheet - an antenna change names two part numbers of up to fifty characters,
 on one line that could not wrap. The PDF held "…8dBi-RP-SM" and nothing after.
 The whole part number must now be in the printed text.
 
+Every sheet names its report. Most sheets of a report never said which
+report they belonged to, so one taken out of a binder could not be put back.
+A running line - report, project, revision - now prints on every sheet: in the
+page margin in Chromium, with "Sheet N of M", and in Firefox, which has no
+margin boxes, as a fixed-position line in a band the page keeps free at the
+bottom of every sheet. On paper: every sheet of a split AP Installation,
+portrait and landscape mixed, carries it, with nothing printed under it.
+
 The server is ``http.server`` over ``web/``, never ``server.py``.
 """
 from __future__ import annotations
@@ -260,6 +268,41 @@ class ThePlanLayerPrintsOnThePlan(unittest.TestCase):
                     self.assertIn("Antenna", text, "the audit printed no antenna change")
                     for name in (LONG_A, LONG_B):
                         self.assertIn(name, text, "%s: %s was cut off" % (kind, name))
+            finally:
+                _browsers.shut_down(driver)
+        if not started:
+            self.skipTest("no browser here could be started")
+
+    def test_every_sheet_names_its_report_and_nothing_prints_under_it(self):
+        started = 0
+        segment = ("var b = document.querySelector('input[data-opt-id=\"segmented\"]');"
+                   "if (!b.checked) b.click();")
+        for kind, binary in _browsers.triple():
+            driver = _browsers.make_driver(kind, binary)
+            if driver is None:
+                continue
+            started += 1
+            try:
+                _marked, doc = self._print(driver, "location", segment)
+                kinds = set()
+                for i, page in enumerate(doc):
+                    W, H = page.rect.width, page.rect.height
+                    kinds.add(W > H)
+                    spans = [s for b in page.get_text("dict")["blocks"] for l in b.get("lines", [])
+                             for s in l["spans"] if s["text"].strip()]
+                    line = [s for s in spans if s["text"].startswith("AP Installation · Sample Overlay Project")]
+                    with self.subTest(browser=kind, sheet=i + 1):
+                        self.assertTrue(line, "%s sheet %d of %d does not name its report" % (kind, i + 1, len(doc)))
+                        top = min(s["bbox"][1] for s in line)
+                        self.assertGreater(top, H - 60, "%s sheet %d: the line is not at the foot" % (kind, i + 1))
+                        under = [s["text"][:30] for s in spans
+                                 if s not in line and s["bbox"][3] > top + 0.5 and s["bbox"][1] < top + 8
+                                 and not re.match(r"Sheet \d+ of \d+$|Revision ", s["text"])]
+                        self.assertEqual(under, [], "%s sheet %d: printed under the running line" % (kind, i + 1))
+                        if kind != "firefox":
+                            self.assertIn("Sheet %d of %d" % (i + 1, len(doc)), page.get_text(),
+                                          "%s sheet %d: no sheet number" % (kind, i + 1))
+                self.assertEqual(kinds, {True, False}, "%s: the run did not mix portrait and landscape" % kind)
             finally:
                 _browsers.shut_down(driver)
         if not started:
