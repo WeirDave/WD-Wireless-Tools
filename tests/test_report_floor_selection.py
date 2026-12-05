@@ -514,12 +514,13 @@ class TheStepsAfterTheScopeFollowIt(FloorSelectionCase):
 
     def test_the_scope_cards_come_before_the_options_that_depend_on_them(self):
         """Choosing what the report covers is the first thing on the page after
-        the description of the report: floors, then APs, then the details and
-        options that only make sense for what is left."""
+        the description of the report: floors, then APs (both behind the
+        one-line summary), then the report's options, then the cover and
+        footer, which are the same on every report."""
         page = (ROOT / "web" / "report.html").read_text(encoding="utf-8")
         order = [page.index(marker) for marker in (
-            'id="reportPreviewCard"', 'id="floorFilterCard"', 'id="apFilterCard"',
-            'id="reportDetailsSlot"', 'id="reportOptsSlot"')]
+            'id="reportPreviewCard"', 'id="scopeCard"', 'id="floorFilterCard"',
+            'id="apFilterCard"', 'id="reportOptsSlot"', 'id="reportDetailsSlot"')]
         self.assertEqual(order, sorted(order))
 
     def test_ticking_a_floor_redraws_the_options_that_count_floors(self):

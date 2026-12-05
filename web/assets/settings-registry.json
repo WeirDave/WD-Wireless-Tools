@@ -531,6 +531,16 @@
     "key": "wd-last-tool",
     "category": "ui-state",
     "label": "The tool last opened, so Home can mark it"
+  },
+  {
+    "key": "wd-report-explain",
+    "category": "ui-state",
+    "label": "Report: every option's explanation shown on the Configure step"
+  },
+  {
+    "key": "wd-report-scope-open",
+    "category": "ui-state",
+    "label": "Report: floor and AP lists open on the Configure step"
   }
     ]
   },

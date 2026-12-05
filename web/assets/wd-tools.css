@@ -5796,12 +5796,6 @@ body.tool-report {
   font-size: 12px; color: var(--text-3); text-align: center; font-style: italic;
 }
 
-.rep-config-grid {
-  display: grid; gap: 16px;
-  grid-template-columns: repeat(auto-fit, minmax(280px, 1fr));
-  margin-bottom: 16px;
-}
-
 .rep-config-card {
   background: var(--surface); color: var(--text);
   border: 1px solid var(--border); border-radius: var(--r-md);
@@ -9743,44 +9737,137 @@ body.tool-aprename .dropzone-logo { background-image: url(ap-labeler-v1.0-560x56
    Configure: columns that fill, and previews that show transparency
    ═══════════════════════════════════════════════════════════════ */
 
-/* **The empty column.** The Configure grid held two cards side by side - a
-   short Cover page card and the tall options card - so on any report with a
-   few options the left column was a checkbox, a thumbnail and then a column of
-   nothing running the full height of the page.
+/* **The Configure step is a short page with a side panel.** It used to be
+   one long one: the report's description fully open, every floor and every
+   AP listed, then two dozen options each with its explanation printed under
+   it - 2 to 3.7 screens at 1440 x 900, with the first option one to two
+   screens down. Now the description is one line, the floors and APs are one
+   line ("All 70 APs on Floor 1, Floor 2 · Change…"), the options sit under
+   headings in two columns with their explanations off, and the panel beside
+   them explains whichever option the pointer or the keyboard is on, lists
+   what will print, and carries Generate. It stays in view while the options
+   scroll. Measured in tests/test_report_configure_layout_browser.py. */
+#stageConfigure { max-width: 1200px; }
 
-   Placing panels by hand would regress the next time somebody adds a checkbox,
-   so nothing here depends on how many options a report has: the cards stack,
-   and the options themselves flow into as many columns as the width allows and
-   balance across them. One option or thirty, there is no empty column to
-   leave. */
-.rep-config-grid { grid-template-columns: 1fr; }
+.rep-config-layout {
+  display: grid; gap: var(--sp-4); align-items: start;
+  grid-template-columns: minmax(0, 1fr) 300px;
+}
+.rep-config-main { display: flex; flex-direction: column; gap: var(--sp-4); min-width: 0; }
+.rep-config-side { position: sticky; top: var(--sp-4); min-width: 0; }
+.rep-side-card { gap: var(--sp-2); max-height: calc(100vh - var(--sp-8)); overflow: auto; }
 
-#reportOptsSlot,
-#reportDetailsSlot {
-  display: block;                 /* multi-column needs a block container */
-  columns: 300px;
-  column-gap: 22px;
+/* The report's description: a disclosure, closed. */
+.rep-preview-card { padding: var(--sp-3) var(--sp-4); gap: 0; }
+.rep-preview-summary {
+  display: flex; align-items: baseline; gap: var(--sp-2);
+  cursor: pointer; list-style: none; font-size: var(--fs-body);
+}
+.rep-preview-summary::-webkit-details-marker { display: none; }
+.rep-preview-summary::before {
+  content: '▸'; color: var(--text-3); flex: 0 0 auto;
+  transition: transform 120ms ease;
+}
+.rep-preview-card[open] > .rep-preview-summary::before { transform: rotate(90deg); }
+.rep-preview-card[open] > .rep-preview-summary { margin-bottom: var(--sp-3); }
+.rep-preview-title { font-weight: 700; color: var(--text); white-space: nowrap; }
+.rep-preview-summary .rep-preview-desc {
+  flex: 1 1 auto; min-width: 0;
+  overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+}
+.rep-preview-card[open] .rep-preview-desc { white-space: normal; }
+.rep-preview-more { color: var(--text-3); font-size: var(--fs-small); white-space: nowrap; }
+
+/* What the report covers, in one line; the lists open under it. */
+.rep-scope { padding: var(--sp-3) var(--sp-4); gap: 0; }
+.rep-scope-line {
+  display: flex; align-items: center; gap: var(--sp-2); flex-wrap: wrap;
+  font-size: var(--fs-body);
+}
+.rep-scope-title { font-weight: 700; color: var(--text); }
+.rep-scope-summary { color: var(--text-2); flex: 1 1 auto; min-width: 0; }
+.rep-scope-summary b { color: var(--text); font-weight: 600; }
+.rep-scope-note { color: var(--text-3); }
+.rep-scope-toggle { margin-left: auto; }
+.rep-scope-body {
+  display: flex; flex-direction: column; gap: var(--sp-5);
+  margin-top: var(--sp-3); padding-top: var(--sp-3);
+  border-top: 1px solid var(--border);
 }
 
-/* A control split down the middle of a column boundary is worse than an
-   uneven column, so each one stays whole. */
-#reportOptsSlot > *,
-#reportDetailsSlot > * {
-  break-inside: avoid;
-  -webkit-column-break-inside: avoid;
-  margin-bottom: 8px;
+/* Options under headings, two columns of compact rows. */
+.rep-opt-group + .rep-opt-group {
+  margin-top: var(--sp-1); padding-top: var(--sp-3);
+  border-top: 1px solid var(--border);
 }
+.rep-opt-group-title,
+.rep-side-head {
+  margin: 0 0 var(--sp-1);
+  font-size: var(--fs-meta); font-weight: 700; letter-spacing: 0.06em;
+  text-transform: uppercase; color: var(--text-2);   /* --text-3 is 3.75:1 on the dark card */
+}
+/* Options read down a column, in the report's order, rather than across. */
+.rep-opt-rows { columns: 260px 2; column-gap: var(--sp-5); }
+.rep-opt-rows > * { break-inside: avoid; }
+/* A setup button sits under the option it serves, set in a little. */
+.rep-opt-pair > .rep-check + .rep-check { margin-left: var(--sp-6); }
+.rep-opt-fields {
+  display: grid; gap: 0 var(--sp-5);
+  grid-template-columns: repeat(auto-fill, minmax(260px, 1fr));
+}
+.rep-config-main .rep-check.with-desc { padding: 6px var(--sp-2); border-radius: var(--r-sm); }
+.rep-config-main .rep-check[data-opt-row]:hover,
+.rep-config-main .rep-check[data-opt-row]:focus-within { background: var(--surface-raised); }
 
-/* Headings, rules and the footers under them belong to the whole card, not to
-   whichever column they happened to land in. Spanning also ends the flow above
-   them, so "Cover page" starts a fresh set of columns rather than appearing
-   halfway down the third one. */
-#reportOptsSlot > .rep-config-card-head,
-#reportOptsSlot > .rep-remembered,
-#reportDetailsSlot > .rep-config-card-head,
-#reportDetailsSlot > .rep-opts-subhead-note,
-#reportDetailsSlot > .rep-opts-divider {
-  column-span: all;
+/* Explanations are off under the options and on in the side panel. A note a
+   control wrote about itself - a file refused, the file being compared
+   against - stays, because it is news rather than explanation. "Show every
+   explanation" puts them all back. */
+#stageConfigure .rep-config-main .rep-check-desc { display: none; }
+#stageConfigure .rep-config-main .rep-check-desc.rep-check-note,
+#stageConfigure.rep-opts-explained .rep-config-main .rep-check-desc { display: block; }
+
+.rep-cover-line {
+  display: flex; align-items: center; gap: var(--sp-3); flex-wrap: wrap;
+  padding: 0 var(--sp-2);
+}
+.rep-cover-line .rep-cover-summary { flex: 1 1 auto; margin: 0; min-width: 0; }
+
+/* The side panel. */
+.rep-opt-help { min-height: 7.5em; }
+.rep-opt-help-title {
+  margin-bottom: var(--sp-1);
+  font-size: var(--fs-body); font-weight: 700; color: var(--text);
+}
+.rep-opt-help-text {
+  margin: 0 0 var(--sp-2);
+  font-size: var(--fs-small); color: var(--text-2); line-height: 1.5;
+}
+.rep-explain-toggle {
+  display: flex; align-items: center; gap: var(--sp-2);
+  font-size: var(--fs-small); color: var(--text-2); cursor: pointer;
+}
+.rep-explain-toggle input { accent-color: var(--rose); }
+.rep-side-sep { height: 1px; background: var(--border); margin: var(--sp-1) 0; }
+.rep-opts-on {
+  list-style: none; margin: 0; padding: 0;
+  display: flex; flex-direction: column; gap: 2px;
+  font-size: var(--fs-small); color: var(--text); line-height: 1.4;
+}
+.rep-opts-on li { position: relative; padding-left: var(--sp-4); }
+.rep-opts-on li::before { content: '✓'; position: absolute; left: 0; color: var(--ok); }
+.rep-opts-on li.rep-opts-on-none { padding-left: 0; color: var(--text-3); }
+.rep-opts-on li.rep-opts-on-none::before { content: none; }
+.rep-side-generate { width: 100%; justify-content: center; margin-bottom: var(--sp-2); }
+
+/* Too narrow for a panel beside the options: it goes under them, and an
+   option explains itself in place while it has the focus instead. */
+@media (max-width: 900px) {
+  .rep-config-layout { grid-template-columns: minmax(0, 1fr); }
+  .rep-config-side { position: static; }
+  .rep-side-card { max-height: none; }
+  .rep-opt-help { display: none; }
+  #stageConfigure .rep-config-main .rep-check:focus-within .rep-check-desc { display: block; }
 }
 
 /* **Transparent images rendered as nothing.** A PNG with transparency was
@@ -12915,9 +13002,13 @@ html:has(.settings-wrap) { scrollbar-gutter: stable; }
   body.tool-report .rep-preview-desc,
   body.tool-report .rep-preview-meta,
   body.tool-report .rep-preview-body span,
-  body.tool-report .rep-check-desc { font-size: 14px; }
+  body.tool-report .rep-check-desc,
+  body.tool-report .rep-scope-line,
+  body.tool-report .rep-opt-help-text,
+  body.tool-report .rep-opts-on { font-size: 14px; }
   body.tool-report .rep-preview-body b,
   body.tool-report .rep-check-label,
+  body.tool-report .rep-opt-help-title,
   body.tool-report .rep-ap-row-name { font-size: 15px; }
   body.tool-report .rep-ap-row-model,
   body.tool-report .rep-ap-count,
@@ -12926,6 +13017,10 @@ html:has(.settings-wrap) { scrollbar-gutter: stable; }
   body.tool-report .rep-groupby-pill,
   body.tool-report .rep-groupby-label,
   body.tool-report .rep-opts-subhead-note,
+  body.tool-report .rep-preview-more,
+  body.tool-report .rep-explain-toggle,
+  body.tool-report .rep-opt-group-title,
+  body.tool-report .rep-side-head,
   body.tool-report .rep-remembered-state,
   body.tool-report .rep-remembered-clear,
   body.tool-report .rep-cover-thumb-empty,

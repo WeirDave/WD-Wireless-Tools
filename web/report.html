@@ -149,55 +149,93 @@
       <p class="rep-stage-sub" id="configStageSub"></p>
     </div>
 
-    <div class="rep-config-card rep-config-wide" id="reportPreviewCard" hidden></div>
+    <!-- What the report is, in one line; the sections it prints open on demand.
+         The same description was already read on the Template step. -->
+    <details class="rep-config-card rep-config-wide rep-preview-card" id="reportPreviewCard" hidden></details>
 
-    <div class="rep-config-card rep-config-wide" id="floorFilterCard" hidden>
-      <div class="rep-config-card-head">
-        <span class="rep-config-icon">🏢</span>
-        <span>Floors to include</span>
-        <span class="rep-ap-count" id="floorCount"></span>
-        <span class="rep-config-head-actions">
-          <button class="btn btn-secondary btn-sm" data-action="call" data-fn="setAllFloors" data-arg-json="true">All floors</button>
-          <button class="btn btn-secondary btn-sm" data-action="call" data-fn="setAllFloors" data-arg-json="false">None</button>
-        </span>
+    <!-- Floors and APs, as one line saying what the report covers. A 70-AP
+         list used to sit open here and push every option two screens down;
+         it is the same list, opened by "Change". -->
+    <div class="rep-config-card rep-config-wide rep-scope" id="scopeCard" hidden>
+      <div class="rep-scope-line">
+        <span class="rep-config-icon">&#127919;</span>
+        <span class="rep-scope-title">Covers</span>
+        <span class="rep-scope-summary" id="scopeSummary"></span>
+        <button type="button" class="btn btn-secondary btn-sm rep-scope-toggle" id="scopeToggle"
+                aria-expanded="false" aria-controls="scopeBody"
+                data-action="call" data-fn="toggleScope">Change&hellip;</button>
       </div>
-      <div id="floorFilterList"></div>
+      <div class="rep-scope-body" id="scopeBody" hidden>
+        <div class="rep-scope-part" id="floorFilterCard" hidden>
+          <div class="rep-config-card-head">
+            <span class="rep-config-icon">🏢</span>
+            <span>Floors to include</span>
+            <span class="rep-ap-count" id="floorCount"></span>
+            <span class="rep-config-head-actions">
+              <button class="btn btn-secondary btn-sm" data-action="call" data-fn="setAllFloors" data-arg-json="true">All floors</button>
+              <button class="btn btn-secondary btn-sm" data-action="call" data-fn="setAllFloors" data-arg-json="false">None</button>
+            </span>
+          </div>
+          <div id="floorFilterList"></div>
+        </div>
+
+        <div class="rep-scope-part" id="apFilterCard">
+          <div class="rep-config-card-head">
+            <span class="rep-config-icon">📡</span>
+            <span>APs to include</span>
+            <span class="rep-ap-count" id="apCount"></span>
+            <span class="rep-config-head-actions">
+              <button class="btn btn-secondary btn-sm" data-action="call" data-fn="toggleAllAps" data-arg-json="true">Select all</button>
+              <button class="btn btn-secondary btn-sm" data-action="call" data-fn="toggleAllAps" data-arg-json="false">None</button>
+            </span>
+          </div>
+          <div class="rep-ap-controls">
+            <div class="rep-groupby-pills" role="tablist" aria-label="Group APs by">
+              <span class="rep-groupby-label">Group by</span>
+              <button class="rep-groupby-pill active" data-group="none"   data-action="call" data-fn="setGroupBy" data-arg="none">None</button>
+              <button class="rep-groupby-pill"        data-group="color"  data-action="call" data-fn="setGroupBy" data-arg="color">Color</button>
+              <button class="rep-groupby-pill"        data-group="floor"  data-action="call" data-fn="setGroupBy" data-arg="floor">Floor</button>
+              <button class="rep-groupby-pill"        data-group="building" data-action="call" data-fn="setGroupBy" data-arg="building">Building</button>
+              <button class="rep-groupby-pill"        data-group="model"  data-action="call" data-fn="setGroupBy" data-arg="model">Model</button>
+            </div>
+            <input type="text" class="rep-ap-search" id="apSearch"
+                   placeholder="🔍 Filter by name…" data-action-input="call" data-fn="setApSearch" data-arg-value="1">
+          </div>
+          <div id="apFilterList"></div>
+        </div>
+      </div>
     </div>
 
-    <div class="rep-config-card rep-config-wide" id="apFilterCard">
-      <div class="rep-config-card-head">
-        <span class="rep-config-icon">📡</span>
-        <span>APs to include</span>
-        <span class="rep-ap-count" id="apCount"></span>
-        <span class="rep-config-head-actions">
-          <button class="btn btn-secondary btn-sm" data-action="call" data-fn="toggleAllAps" data-arg-json="true">Select all</button>
-          <button class="btn btn-secondary btn-sm" data-action="call" data-fn="toggleAllAps" data-arg-json="false">None</button>
-        </span>
-      </div>
-      <div class="rep-ap-controls">
-        <div class="rep-groupby-pills" role="tablist" aria-label="Group APs by">
-          <span class="rep-groupby-label">Group by</span>
-          <button class="rep-groupby-pill active" data-group="none"   data-action="call" data-fn="setGroupBy" data-arg="none">None</button>
-          <button class="rep-groupby-pill"        data-group="color"  data-action="call" data-fn="setGroupBy" data-arg="color">Color</button>
-          <button class="rep-groupby-pill"        data-group="floor"  data-action="call" data-fn="setGroupBy" data-arg="floor">Floor</button>
-          <button class="rep-groupby-pill"        data-group="building" data-action="call" data-fn="setGroupBy" data-arg="building">Building</button>
-          <button class="rep-groupby-pill"        data-group="model"  data-action="call" data-fn="setGroupBy" data-arg="model">Model</button>
-        </div>
-        <input type="text" class="rep-ap-search" id="apSearch"
-               placeholder="🔍 Filter by name…" data-action-input="call" data-fn="setApSearch" data-arg-value="1">
-      </div>
-      <div id="apFilterList"></div>
-    </div>
-
-    <div class="rep-config-grid">
-      <div class="rep-config-card" id="reportDetailsSlot">
-        <div class="rep-config-card-head">
-          <span class="rep-config-icon">📝</span>
-          <span>Your details</span>
+    <div class="rep-config-layout">
+      <div class="rep-config-main">
+        <div class="rep-config-card" id="reportOptsSlot"></div>
+        <div class="rep-config-card" id="reportDetailsSlot">
+          <div class="rep-config-card-head">
+            <span class="rep-config-icon">&#128221;</span>
+            <span>Cover &amp; footer</span>
+          </div>
         </div>
       </div>
 
-      <div class="rep-config-card" id="reportOptsSlot"></div>
+      <!-- Beside the options, and stays in view while they scroll: the way on
+           to the report, what the option under the pointer or the keyboard
+           does, and what is chosen. Descriptions used to print under every
+           option at once - up to 480 words on one report. Generate is first so
+           it never moves: an explanation and the list below it change length
+           as the pointer moves, and a long list put it below the fold. -->
+      <aside class="rep-config-side" id="configSide" aria-label="About these options">
+        <div class="rep-config-card rep-side-card">
+          <button type="button" class="btn btn-blue rep-side-generate" data-action="call" data-fn="goStage" data-arg="review">Generate report &rarr;</button>
+          <div class="rep-opt-help" id="optHelp" aria-live="polite"></div>
+          <label class="rep-explain-toggle">
+            <input type="checkbox" id="explainAll" data-action-change="call" data-fn="setExplainAll" data-arg-checked="1">
+            <span>Show every explanation</span>
+          </label>
+          <div class="rep-side-sep"></div>
+          <div class="rep-side-head">Chosen for this report</div>
+          <ul class="rep-opts-on" id="optsOnSummary"></ul>
+        </div>
+      </aside>
     </div>
 
     <div class="rep-stage-nav">

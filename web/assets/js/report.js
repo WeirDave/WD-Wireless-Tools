@@ -893,10 +893,16 @@
     var sections = r.sections || [];
     if (!sections.length) { host.hidden = true; return; }
     host.hidden = false;
-    var html = '<div class="rep-config-card-head">'
+    /* A disclosure, closed: the sentence is enough to confirm the right
+       report was picked, and the list of what it prints is also on the
+       Template step's card. Open, it took a full screen above any option. */
+    var html = '<summary class="rep-preview-summary">'
       + '<span class="rep-config-icon">📄</span>'
-      + '<span>What this report produces</span></div>'
-      + '<p class="rep-preview-desc">' + WD.esc(r.description || '') + '</p>'
+      + '<span class="rep-preview-title">What this report produces</span>'
+      + '<span class="rep-preview-desc">' + WD.esc(r.description || '') + '</span>'
+      + '<span class="rep-preview-more">' + sections.length + ' part'
+      +   (sections.length === 1 ? '' : 's') + '</span>'
+      + '</summary>'
       + '<ul class="rep-preview-sections">';
     sections.forEach(function (s) {
       html += '<li class="rep-preview-section">'
@@ -1017,7 +1023,12 @@
     });
   }
 
-  window.markConfigDirty = function () { configureDirty = true; };
+  window.markConfigDirty = function () {
+    configureDirty = true;
+    // "Include cover page" is the one control that calls this; the side
+    // panel lists the cover among what prints.
+    renderOptsOnSummary();
+  };
   window.toggleAllAps = function (checked) {
     /* With a search typed in, All and None act on the APs the search leaves
        showing - the same as a group's Toggle all. None used to clear every AP
@@ -2735,7 +2746,13 @@
     return eligibleChecked + ' of ' + eligible.length + ' checked' + suffix;
   }
 
+  // The list, then the one-line summary of it above the options.
   function renderApFilter() {
+    renderApFilterList();
+    refreshScopeSummary();
+  }
+
+  function renderApFilterList() {
     var host = document.getElementById('apFilterList');
     var countHost = document.getElementById('apCount');
     if (!host) return;
@@ -2820,6 +2837,7 @@
     var lists = apFilterLists();
     var countHost = document.getElementById('apCount');
     if (countHost) countHost.textContent = apCountText(lists.eligible);
+    refreshScopeSummary();
     if (apGroupBy !== 'none') {
       var ap = proj.accessPoints.find(function (a) { return a.id === id; });
       if (ap) {
@@ -3087,6 +3105,15 @@
     goStage('configure');
   };
 
+  /* Every option row says what it is and explains itself in the side panel
+     when the pointer or the keyboard reaches it. Declared, like every other
+     control here: focus and mouseenter are delegated by WD.actions. */
+  function optRowAttrs(opt) {
+    return ' data-opt-row="' + WD.escAttr(opt.id || '') + '"'
+      + ' data-action-focus="call" data-action-mouseenter="call"'
+      + ' data-fn="explainOpt" data-arg-this="1"';
+  }
+
   function renderOptHtml(opt) {
     var disabled = typeof opt.disabledWhen === 'function' ? !!opt.disabledWhen(proj) : false;
     var desc = opt.description || '';
@@ -3113,7 +3140,7 @@
       if (inScope(currentOpts.cropBoxes)) gridLabel += ' (cropped)';
       if (inScope(currentOpts.segMerges)) gridLabel += ' (combined)';
       if (_gridMemoryNote) desc = (desc ? desc + ' ' : '') + _gridMemoryNote;
-      return '<div class="rep-check with-desc">'
+      return '<div class="rep-check with-desc"' + optRowAttrs(opt) + '>'
         + '<span class="rep-check-body">'
         +   '<span class="rep-check-label">' + WD.esc(opt.label) + '</span>'
         +   (desc ? '<span class="rep-check-desc">' + WD.esc(desc) + '</span>' : '')
@@ -3131,7 +3158,7 @@
       var hmLabel = hmWith
         ? hmWith + ' of ' + hmFloors.length + ' floor' + (hmFloors.length === 1 ? '' : 's')
         : 'Choose images…';
-      return '<div class="rep-check with-desc">'
+      return '<div class="rep-check with-desc"' + optRowAttrs(opt) + '>'
         + '<span class="rep-check-body">'
         +   '<span class="rep-check-label">' + WD.esc(opt.label) + '</span>'
         +   (desc ? '<span class="rep-check-desc">' + WD.esc(desc) + '</span>' : '')
@@ -3149,15 +3176,15 @@
     if (opt.type === 'baseline-button') {
       var chosen = !!baseline;
       var btnLabel = chosen ? baselineName : 'Choose the earlier .esx…';
-      return '<div class="rep-check with-desc">'
+      return '<div class="rep-check with-desc"' + optRowAttrs(opt) + '>'
         + '<span class="rep-check-body">'
         +   '<span class="rep-check-label">' + WD.esc(opt.label) + '</span>'
         +   (desc ? '<span class="rep-check-desc">' + WD.esc(desc) + '</span>' : '')
         +   (baselineError
-              ? '<span class="rep-check-desc rep-warn">' + WD.esc(baselineError) + '</span>'
+              ? '<span class="rep-check-desc rep-check-note rep-warn">' + WD.esc(baselineError) + '</span>'
               : '')
         +   (chosen
-              ? '<span class="rep-check-desc">Comparing <b>' + WD.esc(fileName)
+              ? '<span class="rep-check-desc rep-check-note">Comparing <b>' + WD.esc(fileName)
                 + '</b> against <b>' + WD.esc(baselineName) + '</b>, in that order: '
                 + 'the file open in this tool is the "after".</span>'
               : '')
@@ -3175,7 +3202,7 @@
     if (opt.type === 'text') {
       var textVal = (opt.id in currentOpts) ? (currentOpts[opt.id] || '') : (opt.default || '');
       var isSetting = SETTING_IDS.indexOf(opt.id) !== -1;
-      return '<div class="rep-check with-desc">'
+      return '<div class="rep-check with-desc"' + optRowAttrs(opt) + '>'
         + '<span class="rep-check-body">'
         +   '<label class="rep-check-label" for="opt-' + WD.escAttr(opt.id) + '">' + WD.esc(opt.label) + '</label>'
         +   (desc ? '<span class="rep-check-desc">' + WD.esc(desc) + '</span>' : '')
@@ -3189,7 +3216,7 @@
     }
     if (opt.type === 'select') {
       var selVal = (opt.id in currentOpts) ? currentOpts[opt.id] : optStartValue(opt);
-      return '<div class="rep-check with-desc">'
+      return '<div class="rep-check with-desc"' + optRowAttrs(opt) + '>'
         + '<span class="rep-check-body">'
         +   '<label class="rep-check-label" for="opt-' + WD.escAttr(opt.id) + '">' + WD.esc(opt.label) + '</label>'
         +   (desc ? '<span class="rep-check-desc">' + WD.esc(desc) + '</span>' : '')
@@ -3206,7 +3233,7 @@
     }
     if (opt.type === 'number') {
       var numVal = (opt.id in currentOpts) ? currentOpts[opt.id] : (opt.default || '');
-      return '<div class="rep-check with-desc' + (disabled ? ' is-disabled' : '') + '">'
+      return '<div class="rep-check with-desc' + (disabled ? ' is-disabled' : '') + '"' + optRowAttrs(opt) + '>'
         + '<span class="rep-check-body">'
         +   '<label class="rep-check-label" for="opt-' + WD.escAttr(opt.id) + '">' + WD.esc(opt.label) + '</label>'
         +   (desc ? '<span class="rep-check-desc">' + WD.esc(desc) + '</span>' : '')
@@ -3220,7 +3247,8 @@
     }
     var checked = (opt.id in currentOpts) ? currentOpts[opt.id] : !!opt.default;
     return '<label class="rep-check with-desc' + (disabled ? ' is-disabled' : '') + '"'
-      + (disabled ? ' title="' + WD.escAttr(reason || 'Not available for this project') + '"' : '') + '>'
+      + (disabled ? ' title="' + WD.escAttr(reason || 'Not available for this project') + '"' : '')
+      + optRowAttrs(opt) + '>'
       + '<input type="checkbox" data-opt-id="' + WD.escAttr(opt.id) + '" '
       + (checked ? 'checked' : '') + (disabled ? ' disabled' : '')
       + ' data-action-change="call" data-fn="setOpt" data-arg-this="1">'
@@ -3228,6 +3256,89 @@
       +   '<span class="rep-check-label">' + WD.esc(opt.label) + '</span>'
       +   (desc ? '<span class="rep-check-desc">' + WD.esc(desc) + '</span>' : '')
       + '</span></label>';
+  }
+
+  /* The headings the Configure step files each option under, in the order
+     they are shown. Some reports have two dozen options, and in one list in
+     sidebar order a label option sat between a footer option and a page
+     option, so finding one meant reading all of them.
+
+     Keyed by option id, because one id means one thing in every report.
+     **A setup button goes with the option before it** (`optionGroupKey`) -
+     "Heat map images" with "Heat map pages", "Set up column grid…" with the
+     grid option it serves, which is a label on the Placement Map and a table
+     column on the Aim Sheet - so buttons are not listed here, except the
+     comparison file, which opens the Change / Audit report and has nothing
+     before it. An option in none of these lands under "Other options";
+     tests/test_report_configure_is_grouped.py fails on one that does. */
+  var OPTION_GROUPS = [
+    { key: 'compare', title: 'Comparison',
+      ids: ['_baseline', 'moveThreshold'] },
+    { key: 'checks', title: 'Design checks',
+      ids: ['cciDistance', 'plan24', 'txCeiling', 'bandBalance'] },
+    { key: 'content', title: 'What prints',
+      ids: ['summary', 'perFloor', 'bandBreakdown', 'topModels', 'antennas',
+            'overview', 'channelTable', 'channelMap', 'mapBand', 'showNotes',
+            'primaryCells', 'signalRings', 'bandColors', 'legend', 'overlay',
+            'showChannelPower', 'gridRef', 'signOff', 'compass', 'units'] },
+    { key: 'plan', title: 'On the floor plan',
+      ids: ['shortLabels', 'labelModel', 'labelRadio', 'labelHeight', 'labelGrid',
+            'showCones', 'showApLabels', 'channel', 'autocrop'] },
+    { key: 'aps', title: 'Which APs and devices',
+      ids: ['inclDirectional', 'inclOmni', 'externalOnly', 'catIphone',
+            'catAndroid', 'catCarrier', 'catAtt', 'catWide'] },
+    { key: 'sections', title: 'Large floors',
+      ids: ['segmented', 'segGranularity'] },
+    { key: 'pages', title: 'Extra pages',
+      ids: ['nameKey', 'specs', 'nameAudit', 'heatmaps', 'compassRef', 'apNotes'] },
+  ];
+  var OTHER_OPTION_GROUP = { key: 'other', title: 'Other options' };
+  // Printed on the cover or in the footer: the card under the options.
+  var COVER_FOOTER_IDS = SETTING_IDS.concat(['confidential']);
+
+  function isSetupButton(opt) { return /-button$/.test(opt.type || ''); }
+
+  function optionGroupKey(sidebar, index) {
+    var opt = sidebar[index];
+    for (var g = 0; g < OPTION_GROUPS.length; g++) {
+      if (OPTION_GROUPS[g].ids.indexOf(opt.id) !== -1) return OPTION_GROUPS[g].key;
+    }
+    if (isSetupButton(opt) && index > 0) return optionGroupKey(sidebar, index - 1);
+    return OTHER_OPTION_GROUP.key;
+  }
+
+  /* The options of one report under their headings, in heading order and,
+     within a heading, in the report's own order. The cover and footer fields
+     are left out: they have their own card. */
+  function groupedReportOptions(r) {
+    var sidebar = r.sidebar || [];
+    var byKey = {};
+    sidebar.forEach(function (opt, i) {
+      if (COVER_FOOTER_IDS.indexOf(opt.id) !== -1) return;
+      var key = optionGroupKey(sidebar, i);
+      (byKey[key] = byKey[key] || []).push(opt);
+    });
+    return OPTION_GROUPS.concat([OTHER_OPTION_GROUP])
+      .filter(function (g) { return byKey[g.key]; })
+      .map(function (g) { return { key: g.key, title: g.title, options: byKey[g.key] }; });
+  }
+
+  /* An option and the setup button after it are one block, so the two cannot
+     land in different columns - "Heat map pages" in one and its "Choose
+     images…" at the top of the next. */
+  function optionRowsHtml(options) {
+    var html = '';
+    for (var i = 0; i < options.length; i++) {
+      var next = options[i + 1];
+      if (next && isSetupButton(next) && !isSetupButton(options[i])) {
+        html += '<div class="rep-opt-pair">' + renderOptHtml(options[i])
+          + renderOptHtml(next) + '</div>';
+        i++;
+      } else {
+        html += renderOptHtml(options[i]);
+      }
+    }
+    return html;
   }
 
   function renderReportOpts() {
@@ -3240,62 +3351,53 @@
     if (apCard) apCard.hidden = !!r.noApFilter;
     renderFloorFilter();
 
-    var settingItems = [];
-    var optionItems = [];
-    (r.sidebar || []).forEach(function (opt) {
-      if (SETTING_IDS.indexOf(opt.id) !== -1) settingItems.push(opt);
-      else optionItems.push(opt);
-    });
+    var sidebar = r.sidebar || [];
+    var settingItems = sidebar.filter(function (o) { return SETTING_IDS.indexOf(o.id) !== -1; });
+    var footerItems = sidebar.filter(function (o) { return o.id === 'confidential'; });
+    var groups = groupedReportOptions(r);
 
-    // ── Left card: Your details + Cover page ──
+    // ── Cover & footer: who the report is for, the cover, the footer ──
     if (detailsHost) {
-      /* Only four of the eight reports carry identity fields, and the other
-         four were getting a "Your details" heading with nothing under it,
-         sitting directly on top of the Cover page heading. An empty heading
-         reads as a section that failed to load, so the card is titled for
-         what it actually contains. */
-      var dHtml = '';
+      var dHtml = '<div class="rep-config-card-head">'
+        + '<span class="rep-config-icon">📝</span>'
+        + '<span>Cover &amp; footer</span></div>';
       if (settingItems.length) {
-        dHtml += '<div class="rep-config-card-head">'
-          + '<span class="rep-config-icon">📝</span>'
-          + '<span>Your details</span></div>';
+        dHtml += '<div class="rep-opt-fields">';
         settingItems.forEach(function (opt) { dHtml += renderOptHtml(opt); });
-        dHtml += '<div class="rep-opts-subhead-note">'
+        dHtml += '</div>'
+          + '<div class="rep-opts-subhead-note">'
           + 'From your report settings. Changing one here affects this report only. '
           + '<button type="button" class="rep-remembered-clear" data-action="call" data-fn="openReportSettings">Edit defaults…</button>'
-          + '</div>'
-          + '<div class="rep-opts-divider"></div>';
+          + '</div>';
       }
-      dHtml += '<div class="rep-config-card-head"'
-        + (settingItems.length ? ' style="margin-top:4px"' : '') + '>'
-        + '<span class="rep-config-icon">🖼️</span>'
-        + '<span>Cover page</span></div>'
+      dHtml += '<div class="rep-opt-rows rep-cover-row">'
         + '<label class="rep-check">'
         + '<input type="checkbox" id="optCover" checked data-action-change="call" data-fn="markConfigDirty">'
-        + '<span>Include cover page</span></label>'
+        + '<span class="rep-check-label">Include cover page</span></label>'
+        + footerItems.map(renderOptHtml).join('')
+        + '</div>'
+        + '<div class="rep-cover-line">'
         + '<div class="rep-cover-summary" id="coverSummary"></div>'
-        + '<div class="rep-logo-row">'
-        + '<button class="btn btn-secondary rep-logo-btn" data-action="call" data-fn="openReportSettings">Cover image &amp; defaults…</button>'
+        + '<button class="btn btn-secondary btn-sm rep-logo-btn" data-action="call" data-fn="openReportSettings">Cover image &amp; defaults…</button>'
         + '</div>';
       detailsHost.innerHTML = dHtml;
     }
 
-    // ── Right card: Report options ──
-    if (!optionItems.length) {
-      host.innerHTML = '<div class="rep-config-card-head">'
-        + '<span class="rep-config-icon">📋</span>'
-        + '<span>' + WD.esc(r.docName) + ' options</span></div>'
-        + '<div class="rep-empty-small">No extra options for this report.</div>';
-      return;
-    }
-
+    // ── The report's own options, under their headings ──
     var html = '<div class="rep-config-card-head">'
       + '<span class="rep-config-icon">📋</span>'
       + '<span>' + WD.esc(r.docName) + ' options</span></div>';
+    if (!groups.length) {
+      html += '<div class="rep-empty-small">No extra options for this report.</div>';
+    }
+    groups.forEach(function (g) {
+      html += '<section class="rep-opt-group" data-group="' + WD.escAttr(g.key) + '">'
+        + '<h3 class="rep-opt-group-title">' + WD.esc(g.title) + '</h3>'
+        + '<div class="rep-opt-rows">' + optionRowsHtml(g.options) + '</div>'
+        + '</section>';
+    });
 
-    optionItems.forEach(function (opt) { html += renderOptHtml(opt); });
-
-    var hasReportOpts = optionItems.some(function (o) {
+    var hasReportOpts = sidebar.some(function (o) {
       return o.id.charAt(0) !== '_' && o.type !== 'text';
     });
     if (hasReportOpts) {
@@ -3311,7 +3413,148 @@
     }
 
     host.innerHTML = html;
+    resetOptHelp();
+    applyConfigViewState();
+    renderOptsOnSummary();
+    refreshScopeSummary();
   }
+
+  /* ── The side panel and the scope line ─────────────────────────────────
+
+     Two things here are per-browser view state, not settings (both are in
+     settings-registry.json under browser_only): whether every explanation
+     is shown under its option, and whether the floor and AP lists are open. */
+  var EXPLAIN_KEY = 'wd-report-explain';
+  var SCOPE_OPEN_KEY = 'wd-report-scope-open';
+
+  function readFlag(key) {
+    try { return localStorage.getItem(key) === '1'; } catch (e) { return false; }
+  }
+  function writeFlag(key, on) {
+    try { localStorage.setItem(key, on ? '1' : '0'); } catch (e) { /* view state only */ }
+  }
+
+  function applyConfigViewState() {
+    var explain = readFlag(EXPLAIN_KEY);
+    var stage = document.getElementById('stageConfigure');
+    if (stage) stage.classList.toggle('rep-opts-explained', explain);
+    var box = document.getElementById('explainAll');
+    if (box) box.checked = explain;
+    var open = readFlag(SCOPE_OPEN_KEY);
+    var body = document.getElementById('scopeBody');
+    if (body) body.hidden = !open;
+    var btn = document.getElementById('scopeToggle');
+    if (btn) {
+      btn.setAttribute('aria-expanded', open ? 'true' : 'false');
+      btn.textContent = open ? 'Done' : 'Change…';
+    }
+  }
+
+  window.setExplainAll = function (on) {
+    writeFlag(EXPLAIN_KEY, !!on);
+    applyConfigViewState();
+  };
+
+  window.toggleScope = function () {
+    writeFlag(SCOPE_OPEN_KEY, !readFlag(SCOPE_OPEN_KEY));
+    applyConfigViewState();
+  };
+
+  function resetOptHelp() {
+    var help = document.getElementById('optHelp');
+    if (!help) return;
+    help.removeAttribute('data-for');
+    help.innerHTML = '<div class="rep-opt-help-title">What an option does</div>'
+      + '<p class="rep-opt-help-text">Point at an option, or move to it with Tab, '
+      + 'and its explanation appears here.</p>';
+  }
+
+  /* The explanation of the option under the pointer or the keyboard, read
+     off the row itself, so what is explained is what that row says -
+     including a reason it is unavailable and the file a comparison is
+     against. */
+  window.explainOpt = function (row) {
+    var help = document.getElementById('optHelp');
+    if (!help || !row || !row.querySelector) return;
+    var labelEl = row.querySelector('.rep-check-label');
+    var id = row.getAttribute('data-opt-row') || '';
+    var texts = Array.prototype.map.call(row.querySelectorAll('.rep-check-desc'),
+      function (d) { return (d.textContent || '').trim(); }).filter(Boolean);
+    if (!texts.length && SETTING_IDS.indexOf(id) !== -1) {
+      texts.push('Printed on the cover. The starting value comes from Settings, under Report.');
+    }
+    help.setAttribute('data-for', id);
+    help.innerHTML = '<div class="rep-opt-help-title">'
+      + WD.esc(labelEl ? labelEl.textContent : '') + '</div>'
+      + texts.map(function (t) { return '<p class="rep-opt-help-text">' + WD.esc(t) + '</p>'; }).join('');
+  };
+
+  /* What the report will carry, as the controls stand: every ticked option
+     and every dropdown's choice, in the order they are shown. Read off the
+     controls rather than the stored values, so it cannot disagree with what
+     is on screen. */
+  function renderOptsOnSummary() {
+    var host = document.getElementById('optsOnSummary');
+    if (!host) return;
+    var items = [];
+    var cover = document.getElementById('optCover');
+    if (cover && cover.checked) items.push('Cover page');
+    var rows = document.querySelectorAll('#reportOptsSlot [data-opt-row], #reportDetailsSlot [data-opt-row]');
+    Array.prototype.forEach.call(rows, function (row) {
+      var label = row.querySelector('.rep-check-label');
+      if (!label) return;
+      var cb = row.querySelector('input[type="checkbox"][data-opt-id]');
+      var sel = row.querySelector('select[data-opt-id]');
+      if (cb) {
+        if (cb.checked && !cb.disabled) items.push(label.textContent);
+      } else if (sel && sel.selectedIndex >= 0) {
+        // "Auto", not "Auto — when the plan shows numbers": the dropdown
+        // says the rest.
+        var choice = sel.options[sel.selectedIndex].textContent.split(' — ')[0];
+        items.push(label.textContent + ': ' + choice);
+      }
+    });
+    host.innerHTML = items.length
+      ? items.map(function (t) { return '<li>' + WD.esc(t) + '</li>'; }).join('')
+      : '<li class="rep-opts-on-none">The report pages only</li>';
+  }
+
+  /* "All 70 APs on Level 1, Level 2" - what the report covers, in one line
+     above the options, with the floor and AP lists behind "Change…". The
+     line has to tell the whole truth, because the lists are closed: APs the
+     type options leave out are counted, and so is an unticked AP. */
+  function scopeSummaryHtml() {
+    var r = currentReport();
+    var floorsApply = floorScopeApplies(r) && floorRows().length >= 2;
+    var apsApply = !r.noApFilter;
+    if (!floorsApply && !apsApply) return '';
+    var floors = floorsApply ? (floorScopeLabel() || 'no floors') : '';
+    if (!apsApply) return '<b>' + WD.esc(floors) + '</b>';
+    var eligible = apFilterLists().eligible;
+    var n = eligible.length;
+    var on = eligible.filter(function (a) { return !apDisabled.has(a.id); }).length;
+    var aps = !n ? 'No APs'
+      : on === n ? (n === 1 ? 'The one AP' : 'All ' + n + ' APs')
+      : on + ' of ' + n + ' APs';
+    var onFloors = proj.accessPoints.filter(function (ap) { return !floorOff.has(apFloorKey(ap)); }).length;
+    var html = '<b>' + WD.esc(aps) + '</b>'
+      + (floorsApply ? ' on <b>' + WD.esc(floors) + '</b>' : '');
+    if (onFloors > n) {
+      html += ' <span class="rep-scope-note">· ' + (onFloors - n)
+        + ' left out by the AP type options</span>';
+    }
+    return html;
+  }
+
+  function refreshScopeSummary() {
+    var card = document.getElementById('scopeCard');
+    var line = document.getElementById('scopeSummary');
+    if (!card || !line || !proj || !proj.accessPoints) return;
+    var html = scopeSummaryHtml();
+    card.hidden = !html;
+    line.innerHTML = html;
+  }
+
   window.setOpt = function (cb) {
     var id = cb.getAttribute('data-opt-id');
     var optType = cb.getAttribute('data-opt-type');
@@ -3341,6 +3584,7 @@
     // Re-rendering the whole card would take the focus off the control that
     // was just clicked, so only the sentence that went stale is rewritten.
     refreshRememberedState();
+    renderOptsOnSummary();
     if (id === 'inclOmni' || id === 'inclDirectional') renderApFilter();
     // Turning heat map pages on is the moment to say which image is which
     // floor; with none chosen the option would print nothing.
@@ -3638,14 +3882,16 @@
     }
     var id = 'opt-' + opt.id;
     return '<div class="rep-check with-desc rep-gridref' + (unavailable ? ' is-disabled' : '') + '"'
-      + (unavailable ? ' title="' + WD.escAttr(unavailable) + '"' : '') + '>'
+      + (unavailable ? ' title="' + WD.escAttr(unavailable) + '"' : '') + optRowAttrs(opt) + '>'
       + '<input type="checkbox" id="' + WD.escAttr(id) + '" data-opt-id="' + WD.escAttr(opt.id) + '" '
       + (checked ? 'checked' : '') + (unavailable ? ' disabled' : '')
       + ' data-action-change="call" data-fn="setOpt" data-arg-this="1">'
       + '<span class="rep-check-body">'
       +   '<label class="rep-check-label" for="' + WD.escAttr(id) + '">' + WD.esc(opt.label) + '</label>'
       +   (desc ? '<span class="rep-check-desc">' + WD.esc(desc) + '</span>' : '')
-      +   '<span class="rep-check-desc rep-gridref-state' + (warn ? ' is-attn' : ' is-ok') + '">'
+      // A note, not an explanation: it says what this project has, so it
+      // stays on screen when explanations are off.
+      +   '<span class="rep-check-desc rep-check-note rep-gridref-state' + (warn ? ' is-attn' : ' is-ok') + '">'
       +     WD.esc(state) + '</span>'
       +   '<span class="rep-gridref-setup">'
       +     '<button type="button" class="btn btn-secondary btn-sm" data-action="call" '

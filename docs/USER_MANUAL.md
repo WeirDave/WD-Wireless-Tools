@@ -1410,8 +1410,9 @@ It reads the project and never writes to it.
    for one.
 2. **Template** (step 1) — click the card for the document you need. Each card
    says who it is for and roughly how many pages you get.
-3. **Configure** (step 2) — check your details, the cover page, the report's
-   own options and **APs to include**, then press **Generate report →**.
+3. **Configure** (step 2) — check what the report covers, its options and the
+   cover, then press **Generate report →** (top of the panel on the right, or
+   the bottom of the page).
 4. **Review & Print** (step 3) — scroll through every sheet, then press
    **Print / Save PDF**.
 5. In the print dialog choose *Save to PDF* (Firefox) or *Save as PDF*
@@ -1488,20 +1489,45 @@ what was left out.
 
 ### Configure
 
-The Configure step starts with what the report covers, and only then the
-details and options that depend on it: the description of the report, then
-**Floors to include**, then **APs to include**, then **Your details**, **Cover
-page** and the report's own options. Everything below the first two cards is
-about the floors and APs left in. A floor that is left out is not offered in
-**Configure grid…** or **Set up column grid…**, is not counted on their
-buttons, and is not touched by **Apply to All Floors**.
+The Configure step is laid out top to bottom as:
 
-**Your details** — **Client / company**, **Prepared by**, **Project reference**
-and **Revision**. They start from Settings → Report. Changing one here affects
-this report only; **Edit defaults…** opens the panel for the saved values. Only
-templates that print these fields show this part of the card.
+1. **What this report produces** — one line with the report's description.
+   Click it to see the parts the report prints.
+2. **Covers** — one line saying what the report covers, for example *All 70
+   APs on Level 1, Level 2*. It also says how many APs **Include directional
+   APs** and **Include omni APs** leave out. **Change…** opens **Floors to
+   include** and **APs to include** underneath; **Done** closes them again.
+   The lists stay open or closed the next time, in this browser. Reports with
+   no floors or APs to choose do not show the line.
+3. **Options** — the card titled with the report's name, for example *Antenna
+   Aim Sheet options*, with the options under headings: **Comparison**,
+   **Design checks**, **What prints**, **On the floor plan**, **Which APs and
+   devices**, **Large floors** and **Extra pages**. A report shows only the
+   headings it has options for. A setup button sits under the option it
+   serves, for example **Heat map images** under **Heat map pages**.
+4. **Cover & footer** — the cover fields, **Include cover page**,
+   **Confidentiality notice in footer** and **Cover image & defaults…**.
 
-**Cover page** — **Include cover page** is on by default. The cover carries
+**The panel on the right** stays in view while the options scroll. It holds
+**Generate report →**, the explanation of the option the pointer is on or the
+keyboard has reached (point at an option, or Tab to it), and **Chosen for this
+report**, a list of every option that is on and every dropdown's choice. The
+explanations are not printed under the options; tick **Show every
+explanation** in the panel to show them all, which is remembered in this
+browser (off by default). On a narrow window the panel moves under the options
+and an option shows its explanation while it has the focus.
+
+Everything below **Covers** is about the floors and APs left in. A floor that
+is left out is not offered in **Configure grid…** or **Set up column grid…**,
+is not counted on their buttons, and is not touched by **Apply to All
+Floors**.
+
+**Cover & footer** — **Client / company**, **Prepared by**, **Project
+reference** and **Revision** start from Settings → Report. Changing one here
+affects this report only; **Edit defaults…** opens the panel for the saved
+values.
+
+**Include cover page** is on by default. The cover carries
 your image, the site name, the counts and the date. Under the access point
 total it lists each AP model with how many of it, most first; a report that
 filters its APs lists the models of the APs it covers, and the Interference /
@@ -1512,9 +1538,9 @@ preview the file name the PDF will be offered. The image is stored by the app
 on this machine, not in the browser, so switching browsers or clearing site
 data does not lose it.
 
-**Options** — the card titled with the report's name, for example *Antenna Aim
-Sheet options*. Each switch has a line under it saying what it does. The ones
-you meet on most templates:
+**Options** — each option's explanation is in the panel on the right, or
+under it with **Show every explanation** ticked. The ones you meet on most
+templates:
 
 | Option | What it does | Default |
 | --- | --- | --- |
@@ -1532,9 +1558,10 @@ shipped defaults** puts the template back to how it arrived.
 
 ### Choosing which APs appear
 
-The **Floors to include** card sits above it and decides which floors the
-report covers. The **APs to include** card lists every AP on those floors with
-a tick box and a count.
+Both lists are under **Covers**, opened with **Change…**. **Floors to
+include** decides which floors the report covers. **APs to include** lists
+every AP on those floors with a tick box and a count, and the **Covers** line
+follows what is ticked.
 
 - **Select all** and **None** tick or clear the lot.
 - The search box filters the list by name.
@@ -1544,16 +1571,16 @@ a tick box and a count.
 
 **Include directional APs** and **Include omni APs** decide which APs are
 eligible before any of this. Site Summary Sheet, Interference / Rogue Devices,
-Bill of Materials and Change / Audit Report do not show the **APs to include**
-card; they cover every AP on the floors chosen in **Floors to include**
+Bill of Materials and Change / Audit Report do not show **APs to include**;
+they cover every AP on the floors chosen in **Floors to include**
 (Change / Audit always compares the whole of both files).
 
 ### Choosing which floors appear
 
 A building is often occupied a floor at a time, so one project can hold floors
-that are live and floors that are not. The **Floors to include** card, the first
-choice on the Configure step after the description of the report, lists each floor plan with its
-building and AP count. Every floor starts ticked.
+that are live and floors that are not. **Floors to include**, under **Covers →
+Change…** on the Configure step, lists each floor plan with its building and AP
+count. Every floor starts ticked.
 
 - Untick a floor to leave it out. Its sections, its APs, its rows in the tables
   and its share of the totals all go.

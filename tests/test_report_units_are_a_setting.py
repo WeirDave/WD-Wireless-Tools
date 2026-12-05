@@ -81,6 +81,7 @@ class ConfigureChangesOnlyThisReport(unittest.TestCase):
         const settingDefault = () => '';
         const refreshSettingBadge = () => {};
         const refreshRememberedState = () => {};
+        const renderOptsOnSummary = () => {};
         const renderApFilter = () => {};
         const scheduleAutoSave = () => {};
         // The column grid option opens its setup when ticked with no grid.
