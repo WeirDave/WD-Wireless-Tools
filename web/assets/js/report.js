@@ -11464,13 +11464,20 @@
       + '</section>';
   }
 
-  function renderSignOff() {
+  /* The Prepared by row names the preparer from the report's own Prepared by
+     (Settings -> Report, or this report's Configure step). It printed an
+     empty Name cell even with the name saved, so the closing page asked to be
+     filled in by hand with what the cover already said. Signature and date
+     stay blank: they are written on the day. Reviewed and Approved stay blank
+     because the tool does not know who that is. */
+  function renderSignOff(opts) {
+    var preparer = (opts && opts.preparedBy) ? String(opts.preparedBy).trim() : '';
     return '<section class="rep-floor-section rep-signoff">'
       + '<h2 class="rep-floor-title">Approval</h2>'
       + '<table class="rep-signoff-table">'
       + '<thead><tr><th></th><th>Name</th><th>Signature</th><th>Date</th></tr></thead>'
       + '<tbody>'
-      + '<tr><td class="rep-signoff-role">Prepared by</td><td class="rep-signoff-line"></td><td class="rep-signoff-line"></td><td class="rep-signoff-line"></td></tr>'
+      + '<tr><td class="rep-signoff-role">Prepared by</td><td class="rep-signoff-line rep-signoff-name">' + WD.esc(preparer) + '</td><td class="rep-signoff-line"></td><td class="rep-signoff-line"></td></tr>'
       + '<tr><td class="rep-signoff-role">Reviewed by</td><td class="rep-signoff-line"></td><td class="rep-signoff-line"></td><td class="rep-signoff-line"></td></tr>'
       + '<tr><td class="rep-signoff-role">Approved by</td><td class="rep-signoff-line"></td><td class="rep-signoff-line"></td><td class="rep-signoff-line"></td></tr>'
       + '</tbody></table>'
@@ -11533,7 +11540,7 @@
     var matrix = renderFloorMatrix(byFloor, floorOrder, ctx);
     var audit = opts.nameAudit ? renderApNameAudit(aps, ctx) : '';
     var legend = opts.specs ? renderAntennaLegend(aps, ctx) : '';
-    var signoff = opts.signOff !== false ? renderSignOff() : '';
+    var signoff = opts.signOff !== false ? renderSignOff(opts) : '';
     var foot = renderReportFooter(opts, ctx);
 
     var compassPage = wantsCompassRef(aps, opts) ? renderCompassReferencePage(opts, ctx) : '';
