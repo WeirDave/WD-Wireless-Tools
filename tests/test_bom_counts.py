@@ -39,9 +39,16 @@ const WD = { esc: s => String(s), escAttr: s => String(s) };
 const REPORT_FOOTER = '';
 function renderReportFooter() { return REPORT_FOOTER; }
 function shortFloorLabel(n) { return n; }
+// Sliced by counting braces, so a CRLF checkout slices the same as an LF one.
 { const m = source.indexOf('  function modelMissingLast(');
   if (m < 0) throw new Error('modelMissingLast moved');
-  (0, eval)(source.slice(m, source.indexOf('\n  }\n', m) + 4)); }
+  let e = m, depth = 0, seen = false;
+  while (e < source.length && !(seen && depth === 0)) {
+    if (source[e] === '{') { depth++; seen = true; }
+    else if (source[e] === '}') depth--;
+    e++;
+  }
+  (0, eval)(source.slice(m, e)); }
 function apNotesPages() { return ''; }
 function heatmapSection() { return ''; }
 function renderAntennaTable() { return '<table></table>'; }
