@@ -353,7 +353,7 @@ class TheStepsAfterTheScopeFollowIt(FloorSelectionCase):
       open(threeFloors());
       E('currentReportId = "placement"');
       E('settingsAvailable = true');
-      const names = id => els[id].children.map(o => o.textContent.replace(/\s+✓$/, ''));
+      const names = id => els[id].children.map(o => o.textContent.replace(/\s+(✓|\(not set up\))$/, ''));
       const values = id => els[id].children.map(o => String(o.value));
       // The stub does not clear children when innerHTML is set, so a second open starts empty by hand.
       const reopen = (open, id) => { document.getElementById(id).children = []; open(); };
@@ -479,16 +479,19 @@ class TheStepsAfterTheScopeFollowIt(FloorSelectionCase):
                 toasts.some(t => t.msg.indexOf('applied to all 2 floors') >= 0));
         """)
 
-    def test_the_button_counts_only_included_floors(self):
+    def test_the_option_counts_only_included_floors(self):
         self.run_block(self.SETUP + r"""
           E('(function () { _floorGrids = { fB: { a: {}, b: {} } }; })')();
-          const opt = { id: '_gridRefSetup', type: 'gridref-button', label: 'Set up column grid' };
-          const render = () => E('renderOptHtml')(opt);
-          check('all floors in: one of three', render().indexOf('>1 of 3 floors<') >= 0);
+          const opt = { id: 'labelGrid', gridSetup: true, label: 'Column grid reference' };
+          const render = () => E('renderOptHtml')(opt).replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ');
+          check('all floors in: names both sides, got ' + render(),
+                render().indexOf('Set up for Upper Sample. Not set up for Ground Sample and Roof Sample') >= 0);
           E('(function () { floorOff = new Set(["fB"]); })')();
-          check('the calibrated floor is out: not set up', render().indexOf('>Not set up<') >= 0);
+          check('the calibrated floor is out: none, got ' + render(),
+                render().indexOf('No floor has a column grid yet') >= 0);
           E('(function () { floorOff = new Set(["fA"]); })')();
-          check('two floors in, one calibrated', render().indexOf('>1 of 2 floors<') >= 0);
+          check('two floors in, one calibrated, got ' + render(),
+                render().indexOf('Set up for Upper Sample. Not set up for Roof Sample') >= 0);
         """)
 
     def test_a_crop_on_a_floor_that_is_out_is_not_announced(self):
@@ -528,7 +531,7 @@ class TheStepsAfterTheScopeFollowIt(FloorSelectionCase):
           const box = { checked: false, getAttribute: k => k === 'data-floor-key' ? 'fB' : null };
           window[hit.fn](box);
           check('the options card was rewritten without that floor',
-                els.reportOptsSlot.innerHTML.indexOf('>Not set up<') >= 0);
+                els.reportOptsSlot.innerHTML.indexOf('No floor has a column grid yet') >= 0);
         """)
 
 

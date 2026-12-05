@@ -236,46 +236,8 @@ class GridReferenceIsPaintedOnThePlanTests(unittest.TestCase):
         """)
 
 
-@unittest.skipUnless(shutil.which("node"), "node is not installed")
-class TheOptionIsOfferedWhereItWorksTests(unittest.TestCase):
-    """The control has to exist, be reachable, and have a way to be set up.
-
-    A checkbox whose feature needs calibration, on a panel with no way to
-    calibrate, is the Sync dialog naming a greyed-out button again.
-    """
-
-    def test_the_placement_panel_offers_the_option_and_the_setup_button(self):
-        proc = run_node(r"""
-          const block = slice("      id: 'placement',", "      id: 'summary',");
-          check('the label option is offered', block.indexOf("id: 'labelGrid'") !== -1);
-          check('and a way to set the grid up is beside it',
-                block.indexOf("type: 'gridref-button'") !== -1);
-          const iOpt = block.indexOf("id: 'labelGrid'");
-          const iBtn = block.indexOf("type: 'gridref-button'");
-          check('the setup button follows the option it serves', iBtn > iOpt);
-          check('it is off by default',
-                /id: 'labelGrid'[\s\S]{0,200}?default: false/.test(block));
-          done();
-        """)
-        if proc.returncode != 0:
-            self.fail((proc.stderr or proc.stdout or "node failed").strip())
-
-    def test_the_two_grids_are_told_apart_in_words(self):
-        """The placement panel now carries two things called a grid: the
-        section grid that splits a big floor across pages, and the building's
-        own column grid. Naming both "grid" and leaving it there is how a
-        control gets used for the wrong job."""
-        proc = run_node(r"""
-          const block = slice("      id: 'placement',", "      id: 'summary',");
-          const m = block.match(/type: 'gridref-button'[\s\S]*?description: '([^']*)'/);
-          check('the column grid button has a description', !!m);
-          const desc = m ? m[1] : '';
-          check('it says it is not the section grid, got: ' + desc,
-                /section grid/.test(desc));
-          done();
-        """)
-        if proc.returncode != 0:
-            self.fail((proc.stderr or proc.stdout or "node failed").strip())
+# Whether the option is offered, and set up from its own row, is checked by
+# rendering the options card: tests/test_column_grid_setup_explains_itself.py.
 
 
 if __name__ == "__main__":  # pragma: no cover

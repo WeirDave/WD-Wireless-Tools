@@ -6183,24 +6183,36 @@ body.tool-report {
    linework, so a single colour loses against one of them. Every line and label
    carries a white halo underneath - the same fix the section grid and the AP
    labels both needed. */
+#gridRefSvg {
+  --grid-ref-line: #b4530b;
+  --grid-ref-pin: #1d4ed8;
+  --grid-ref-halo: rgba(255,255,255,0.92);
+}
 #gridRefSvg .grid-ref-lines line {
-  stroke: #b4530b; fill: none; opacity: 0.85;
+  stroke: var(--grid-ref-line); fill: none; opacity: 0.85;
   paint-order: stroke; vector-effect: non-scaling-stroke;
 }
 #gridRefSvg .grid-ref-labels text {
-  fill: #b4530b; font-family: var(--sans); font-weight: 800;
-  paint-order: stroke; stroke: rgba(255,255,255,0.92); stroke-width: 3px;
+  fill: var(--grid-ref-line); font-family: var(--sans); font-weight: 800;
+  paint-order: stroke; stroke: var(--grid-ref-halo); stroke-width: 3px;
 }
 /* The two picked intersections sit on top of the grid so they stay findable
-   once the lines are drawn through them. */
+   once the lines are drawn through them, each labelled "1 · A-1". */
 #gridRefSvg .grid-ref-pin circle {
-  fill: rgba(29,78,216,0.28); stroke: #1d4ed8; stroke-width: 2.5px;
+  fill: color-mix(in srgb, var(--grid-ref-pin) 28%, transparent);
+  stroke: var(--grid-ref-pin); stroke-width: 2.5px;
   vector-effect: non-scaling-stroke;
 }
 #gridRefSvg .grid-ref-pin line {
-  stroke: #1d4ed8; stroke-width: 2px; vector-effect: non-scaling-stroke;
+  stroke: var(--grid-ref-pin); stroke-width: 2px; vector-effect: non-scaling-stroke;
 }
-#gridRefSvg .grid-ref-pin.is-picking circle { fill: rgba(29,78,216,0.5); }
+#gridRefSvg .grid-ref-pin text {
+  fill: var(--grid-ref-pin); font-family: var(--sans); font-weight: 800;
+  paint-order: stroke; stroke: var(--grid-ref-halo); stroke-width: 4px;
+}
+#gridRefSvg .grid-ref-pin.is-picking circle {
+  fill: color-mix(in srgb, var(--grid-ref-pin) 50%, transparent);
+}
 
 /* While a point is being placed the whole plan is a target, so it says so. */
 #gridRefPreviewContainer.is-picking { cursor: crosshair; }
@@ -6219,7 +6231,24 @@ body.tool-report {
 
 /* A status line that is a refusal reads differently from one that is progress,
    because the two say opposite things about whether Save will work. */
-.grid-cell-count.is-warn { color: var(--warn, #b4530b); }
+.grid-cell-count.is-warn { color: var(--attn); }
+
+/* What the dialog is for, above its controls, and whether the floor on
+   screen is saved. */
+.grid-ref-intro {
+  margin: 0 0 var(--sp-2); font-size: var(--fs-small); line-height: 1.4;
+  color: var(--text-2);
+}
+.grid-ref-status { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.grid-ref-state { font-size: var(--fs-small); font-weight: 600; color: var(--text-2); }
+.grid-ref-state.is-ok { color: var(--ok); }
+.grid-ref-state.is-attn { color: var(--attn); }
+
+/* The column grid option carries its own setup button and says which floors
+   have a grid. */
+.rep-gridref-state.is-attn { color: var(--attn); font-weight: 600; }
+.rep-gridref-state.is-ok { color: var(--ok); }
+.rep-gridref-setup { display: block; margin-top: var(--sp-1); }
 
 /* "AA-12" at the widest. Tabular figures so a column of references lines up
    the way an installer scans it. */
@@ -8628,7 +8657,7 @@ body.tool-guide {
 .grid-modal-header h3 { margin: 0; font-size: 16px; }
 .grid-modal-body { padding: 16px 18px; overflow-y: auto; flex: 1; min-height: 0; display: flex; flex-direction: row; gap: 18px; }
 .grid-modal-main { flex: 1; min-width: 0; display: flex; flex-direction: column; }
-.grid-modal-help { width: 220px; flex-shrink: 0; font-size: 12px; color: var(--text-2); line-height: 1.5; border-left: 1px solid var(--border); padding-left: 18px; overflow-y: auto; }
+.grid-modal-help { width: 220px; flex-shrink: 0; font-size: 12px; color: var(--text-2); line-height: 1.5; border-left: 1px solid var(--border); padding-left: 18px; padding-right: var(--sp-2); overflow-y: auto; }
 .grid-modal-help h4 { font-size: 13px; color: var(--text); margin: 0 0 8px; }
 .grid-modal-help dl { margin: 0 0 14px; }
 .grid-modal-help dt { font-weight: 600; color: var(--text); margin-top: 8px; }

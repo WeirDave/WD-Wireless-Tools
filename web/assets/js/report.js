@@ -3122,25 +3122,7 @@
         + 'data-action="call" data-fn="openGridConfig">' + gridLabel + '</button>'
         + '</div>';
     }
-    /* Says how many floors are set up, because that is the only question
-       anyone has at this control - "is this on for this project?" - and
-       because the checkbox above it does nothing until at least one is. */
-    if (opt.type === 'gridref-button') {
-      var scoped = floorsInScope();
-      var nFloors = scoped.length;
-      var nGrid = scoped.filter(function (x) { return !!_floorGrids[x.fp.id]; }).length;
-      var gridRefLabel = nGrid
-        ? nGrid + ' of ' + nFloors + ' floor' + (nFloors === 1 ? '' : 's')
-        : 'Not set up';
-      return '<div class="rep-check with-desc">'
-        + '<span class="rep-check-body">'
-        +   '<span class="rep-check-label">' + WD.esc(opt.label) + '</span>'
-        +   (desc ? '<span class="rep-check-desc">' + WD.esc(desc) + '</span>' : '')
-        + '</span>'
-        + '<button type="button" class="btn btn-secondary btn-sm rep-btn-right" '
-        + 'data-action="call" data-fn="openGridRef">' + WD.esc(gridRefLabel) + '</button>'
-        + '</div>';
-    }
+    if (opt.gridSetup) return gridRefOptionHtml(opt, desc);
     /* Says how many floors have a heat map, for the same reason as the column
        grid above: "is this on for this project?" is the only question here. */
     if (opt.type === 'heatmap-button') {
@@ -3364,6 +3346,10 @@
     // floor; with none chosen the option would print nothing.
     if (id === 'heatmaps' && currentOpts.heatmaps && !heatmapCountInScope()) {
       window.openHeatmaps();
+    }
+    // The same for the column grid: with no floor set up it would add nothing.
+    if (id === gridRefOptionId() && currentOpts[id] && !anyFloorHasGrid()) {
+      window.openGridRef();
     }
   };
 
@@ -3591,6 +3577,88 @@
      because it reads as a broken feature rather than an unused one. */
   function showsGridColumn(opts) {
     return !!(opts && opts.gridRef) && anyFloorHasGrid();
+  }
+
+  /* Which floors in this report have a grid, and which do not. */
+  function gridRefScope() {
+    var scoped = floorsInScope();
+    var name = function (x) { return x.fp.name || ('Floor ' + (x.idx + 1)); };
+    return {
+      floors: scoped.length,
+      set: scoped.filter(function (x) { return !!_floorGrids[x.fp.id]; }).map(name),
+      unset: scoped.filter(function (x) { return !_floorGrids[x.fp.id]; }).map(name),
+    };
+  }
+
+  function nameList(names) {
+    if (names.length <= 3) {
+      return names.length < 2 ? names.join('')
+        : names.slice(0, -1).join(', ') + ' and ' + names[names.length - 1];
+    }
+    return names.slice(0, 3).join(', ') + ' and ' + (names.length - 3) + ' more';
+  }
+
+  /* The option and the way to set it up, in one row.
+
+     They used to be two rows: the checkbox, and a separate "Set up column
+     grid…" row whose button was labelled with a state ("Not set up", "2 of 2
+     floors") rather than what it does. The options card flows into columns,
+     so the two landed in different columns - the checkbox at the foot of one,
+     the button at the head of the next - while the checkbox's description
+     said "the button below". Ticking the box with no grid then printed
+     nothing at all and said nothing about why, which reads as a feature that
+     does not work.
+
+     So the row now says, in words, which floors have a grid, and the button
+     beneath says what it does. With no grid anywhere, ticking the box opens
+     the setup, the same way turning on heat map pages opens the chooser. */
+  function gridRefOptionHtml(opt, desc) {
+    var checked = (opt.id in currentOpts) ? !!currentOpts[opt.id] : !!opt.default;
+    var sc = gridRefScope();
+    var state, warn = false, unavailable = '';
+    if (!settingsAvailable) {
+      unavailable = 'Not available here: the column grid is saved on this computer, '
+        + 'and this page has no server behind it.';
+      state = unavailable;
+      warn = true;
+    } else if (!sc.floors) {
+      state = 'No floors are included in this report.';
+      warn = true;
+    } else if (!sc.set.length) {
+      state = 'No floor has a column grid yet, so this adds nothing. Set one up first.';
+      warn = true;
+    } else if (!sc.unset.length) {
+      state = sc.floors === 1
+        ? 'Set up for ' + sc.set[0] + '.'
+        : 'Set up for all ' + sc.floors + ' floors.';
+    } else {
+      state = 'Set up for ' + nameList(sc.set) + '. Not set up for ' + nameList(sc.unset)
+        + ', so APs there get no reference.';
+      warn = true;
+    }
+    var id = 'opt-' + opt.id;
+    return '<div class="rep-check with-desc rep-gridref' + (unavailable ? ' is-disabled' : '') + '"'
+      + (unavailable ? ' title="' + WD.escAttr(unavailable) + '"' : '') + '>'
+      + '<input type="checkbox" id="' + WD.escAttr(id) + '" data-opt-id="' + WD.escAttr(opt.id) + '" '
+      + (checked ? 'checked' : '') + (unavailable ? ' disabled' : '')
+      + ' data-action-change="call" data-fn="setOpt" data-arg-this="1">'
+      + '<span class="rep-check-body">'
+      +   '<label class="rep-check-label" for="' + WD.escAttr(id) + '">' + WD.esc(opt.label) + '</label>'
+      +   (desc ? '<span class="rep-check-desc">' + WD.esc(desc) + '</span>' : '')
+      +   '<span class="rep-check-desc rep-gridref-state' + (warn ? ' is-attn' : ' is-ok') + '">'
+      +     WD.esc(state) + '</span>'
+      +   '<span class="rep-gridref-setup">'
+      +     '<button type="button" class="btn btn-secondary btn-sm" data-action="call" '
+      +     'data-fn="openGridRef"' + (unavailable ? ' disabled' : '') + '>Set up column grid…</button>'
+      +   '</span>'
+      + '</span></div>';
+  }
+
+  /* The option on the report that is open, if it has one. */
+  function gridRefOptionId() {
+    var r = currentReport && currentReport();
+    var hit = r && (r.sidebar || []).filter(function (o) { return o.gridSetup; })[0];
+    return hit ? hit.id : '';
   }
 
   window.WDGrid = {
@@ -4068,11 +4136,40 @@
   };
 
   function gridRefOptionLabel(f, i) {
-    return (f.name || ('Floor ' + (i + 1))) + (_floorGrids[f.id] ? '  ✓' : '');
+    return (f.name || ('Floor ' + (i + 1))) + (_floorGrids[f.id] ? '  ✓' : '  (not set up)');
+  }
+
+  function gridRefFloorName(fp) {
+    return (fp && fp.name) || 'this floor';
+  }
+
+  /* Whether what is on screen differs from what is saved for the floor. The
+     dialog has no other way of telling him his two clicks have not been kept:
+     the save toast is gone in four seconds, and the drawn grid looks the same
+     saved or not. */
+  function gridRefDirty() {
+    var fp = proj.floorPlans[_grFloorIdx];
+    var saved = fp && _floorGrids[fp.id];
+    if (!saved) return !!(_grPoints.a || _grPoints.b);
+    var same = function (p, q) {
+      if (!p || !q) return !p && !q;
+      return p.x === q.x && p.y === q.y && p.col === q.col && p.row === q.row;
+    };
+    return !same(_grPoints.a, saved.a) || !same(_grPoints.b, saved.b)
+      || _grAxis !== (saved.lettersAxis === 'y' ? 'y' : 'x');
+  }
+
+  /* Points placed on this floor and not saved are lost by leaving it. That is
+     two clicks to redo, so it asks rather than refuses. */
+  function gridRefMayLeave() {
+    if (!gridRefDirty()) return true;
+    return confirm('The column grid for "' + gridRefFloorName(proj.floorPlans[_grFloorIdx])
+      + '" has not been saved.\n\nLeave it without saving?');
   }
 
   window.closeGridRef = function () {
     var modal = document.getElementById('gridRefModal');
+    if (modal && !modal.hidden && !gridRefMayLeave()) return;
     if (modal) modal.hidden = true;
     releaseGridRefKeys();
     _grPicking = '';
@@ -4089,7 +4186,13 @@
     _grAxis = 'x';
     var saved = fp && _floorGrids[fp.id];
     if (saved) {
-      _grPoints = { a: saved.a, b: saved.b };
+      /* Copies. Handing over the saved objects themselves let a label typed
+         and never saved rewrite the stored calibration in memory, and left
+         nothing to compare against to say "not saved yet". */
+      var copy = function (p) {
+        return p ? { x: p.x, y: p.y, col: p.col, row: p.row } : null;
+      };
+      _grPoints = { a: copy(saved.a), b: copy(saved.b) };
       _grAxis = saved.lettersAxis === 'y' ? 'y' : 'x';
     }
     var axisSel = document.getElementById('gridRefAxis');
@@ -4105,7 +4208,12 @@
   }
 
   window.gridRefFloorChanged = function (sel) {
-    _grFloorIdx = parseInt(sel.value, 10) || 0;
+    var next = parseInt(sel.value, 10) || 0;
+    if (next !== _grFloorIdx && !gridRefMayLeave()) {
+      sel.value = String(_grFloorIdx);
+      return;
+    }
+    _grFloorIdx = next;
     loadGridRefFloor();
     drawGridFloorPicker('ref');
   };
@@ -4150,15 +4258,33 @@
 
   /* Both points placed, both labelled, and the two labels differ in both
      directions. Returns the solver or the reason there isn't one. */
+  /* The next step, in the order a person does it: place a point, name it,
+     place the other, name that. It used to ask for the second click while the
+     first point still had no name, and then say "both intersections need a
+     label" when one of them already had one. */
   function currentGridRefSolver() {
     var a = _grPoints.a, b = _grPoints.b;
-    if (!a || !b) {
-      return { ok: false, reason: a || b
-        ? 'Click the second intersection.'
-        : 'Click an intersection on the plan, then type what the drawing calls it.' };
+    var unnamed = function (k) {
+      var pt = _grPoints[k];
+      if (!pt || pt.col != null) return '';
+      var n = k === 'a' ? '1' : '2';
+      var input = document.getElementById('gridRefLabel' + k.toUpperCase());
+      var typed = input ? String(input.value || '').trim() : '';
+      return typed
+        ? 'Point ' + n + ' is named "' + typed + '", which is not an intersection. '
+          + 'Write a letter and a number, such as ' + (k === 'a' ? 'A-1' : 'G-7') + '.'
+        : 'Type what the drawing calls point ' + n + ', such as '
+          + (k === 'a' ? 'A-1' : 'G-7') + '.';
+    };
+    if (!a && !b) {
+      return { ok: false, reason: 'Click an intersection on the plan whose name you can read '
+        + 'on the drawing.' };
     }
-    if (a.col == null || b.col == null) {
-      return { ok: false, reason: 'Both intersections need a label, such as A-1.' };
+    var why = unnamed('a') || unnamed('b');
+    if (why) return { ok: false, reason: why };
+    if (!a || !b) {
+      return { ok: false, reason: 'Now click a second intersection, as far from the first '
+        + 'as the plan allows.' };
     }
     var fp = proj.floorPlans[_grFloorIdx];
     return buildGridSolver(a, b, _grAxis,
@@ -4238,49 +4364,101 @@
            + '<g class="grid-ref-labels">' + labels + '</g>';
     }
 
-    // The two picked intersections, on top of the grid so they stay findable.
+    /* The two picked intersections, on top of the grid so they stay findable,
+       each carrying its number and its name. Two identical crosshairs left no
+       way to tell which was point 1, or what it had been called. */
+    var pinFont = Math.max(10, vw * 0.018);
     ['a', 'b'].forEach(function (k) {
       var pt = _grPoints[k];
       if (!pt) return;
       var px = toView(pt.x, W), py = toView(pt.y, H);
       var r = Math.max(6, vw * 0.008);
+      var tag = (k === 'a' ? '1' : '2')
+        + (pt.col != null ? ' · ' + gridColumnLabel(pt.col) + '-' + pt.row : '');
+      // Labels flip to the left near the right edge so they stay on the plan.
+      var flip = px > vw * 0.85;
       svg += '<g class="grid-ref-pin' + (_grPicking === k ? ' is-picking' : '') + '">'
         + '<circle cx="' + px + '" cy="' + py + '" r="' + r + '"/>'
         + '<line x1="' + (px - r * 2) + '" y1="' + py + '" x2="' + (px + r * 2) + '" y2="' + py + '"/>'
         + '<line x1="' + px + '" y1="' + (py - r * 2) + '" x2="' + px + '" y2="' + (py + r * 2) + '"/>'
+        + '<text x="' + (flip ? px - r * 2.4 : px + r * 2.4) + '" y="' + (py - r * 1.2) + '"'
+        + (flip ? ' text-anchor="end"' : '') + ' font-size="' + pinFont + '">'
+        + WD.esc(tag) + '</text>'
         + '</g>';
     });
 
     svg += '</svg>';
     document.getElementById('gridRefPreviewImage').innerHTML = svg;
 
+    /* A plain click on the plan places the next point that is missing, so
+       pressing "1." first is not a step anyone can skip by mistake: it was,
+       and the click did nothing. The buttons remain for moving a point. */
+    var target = gridRefClickTarget();
     var container = document.getElementById('gridRefPreviewContainer');
-    if (container) container.classList.toggle('is-picking', !!_grPicking);
+    if (container) container.classList.toggle('is-picking', !!target);
 
-    // What the two buttons say, so the step you are on is on the control.
+    /* What the two buttons say, so the step you are on is on the control.
+       While a placed point still has no name, naming it is the step, so
+       neither button claims the next click. */
+    var awaitingName = !_grPicking && ['a', 'b'].some(function (k) {
+      return _grPoints[k] && _grPoints[k].col == null;
+    });
+    var shown = awaitingName ? '' : target;
     ['a', 'b'].forEach(function (k) {
       var btn = document.getElementById('gridRefPick' + k.toUpperCase());
       if (!btn) return;
       var n = k === 'a' ? '1' : '2';
-      btn.textContent = _grPicking === k
-        ? 'Click the plan…'
+      btn.textContent = shown === k
+        ? n + '. Click the plan…'
         : (_grPoints[k] ? n + '. Move this point'
                         : n + (k === 'a' ? '. Click an intersection' : '. Click another'));
-      btn.classList.toggle('is-active', _grPicking === k);
+      btn.classList.toggle('is-active', shown === k);
     });
 
     var status = document.getElementById('gridRefStatus');
     if (status) {
       status.textContent = solved.ok
-        ? 'Grid drawn. Check it sits on the columns in the drawing.'
+        ? 'Grid drawn. Check that its lines run through the columns on the drawing. '
+          + 'If they cross them instead, switch "Letters run".'
         : (solved.reason || '');
       status.classList.toggle('is-warn', !solved.ok);
     }
+
+    /* Saved, not saved, or not set up: the one fact the dialog could not
+       tell him. It sits beside the floor so it changes with it. */
+    var dirty = gridRefDirty();
+    var saved = !!_floorGrids[fp.id];
+    var stateEl = document.getElementById('gridRefFloorState');
+    if (stateEl) {
+      var name = gridRefFloorName(fp);
+      stateEl.textContent = dirty
+        ? (saved ? name + ': changed, not saved yet.' : name + ': not saved yet.')
+        : (saved ? name + ': saved.' : name + ': not set up.');
+      stateEl.className = 'grid-ref-state ' + (dirty ? 'is-attn' : (saved ? 'is-ok' : ''));
+    }
     var save = document.getElementById('gridRefSaveBtn');
-    if (save) save.disabled = !solved.ok;
+    if (save) {
+      save.disabled = !solved.ok || !dirty;
+      save.title = !solved.ok ? (solved.reason || '')
+        : (!dirty ? 'This floor is saved as shown.' : '');
+    }
+    var off = document.getElementById('gridRefClearBtn');
+    if (off) {
+      off.disabled = !saved;
+      off.title = saved ? '' : 'Nothing is saved for this floor.';
+    }
 
     applyGridRefZoom();
     bindGridRefCanvas();
+  }
+
+  /* Which point a click on the plan places: the one being moved, or else the
+     first that has not been placed. '' once both are down. */
+  function gridRefClickTarget() {
+    if (_grPicking) return _grPicking;
+    if (!_grPoints.a) return 'a';
+    if (!_grPoints.b) return 'b';
+    return '';
   }
 
   function applyGridRefZoom() {
@@ -4320,12 +4498,10 @@
       /* Space, middle-drag and right-drag pan, exactly as on the section grid.
          Zoomed in to place a point precisely, panning is the whole job.
 
-         Plain left-drag pans too, but only when no point is being placed -
-         otherwise the drag that was meant to position the map would consume
-         the click. Without this the left button did nothing at all outside
-         picking mode, which is not how the other plan canvases in the suite
-         behave. */
-      if (WD.PanZoom.isPanGesture(e) || e.button !== 0 || !_grPicking) {
+         Plain left-drag pans too, but only once both points are down and
+         neither is being moved - until then a left click places a point, and
+         a drag starting there would consume it. */
+      if (WD.PanZoom.isPanGesture(e) || e.button !== 0 || !gridRefClickTarget()) {
         e.preventDefault();
         startGridRefPan(e);
       }
@@ -4336,7 +4512,8 @@
        than a drag so that a click landing during a pan does not move a point:
        the pan path above returns before this fires. */
     container.addEventListener('click', function (e) {
-      if (!_grPicking) return;
+      var target = gridRefClickTarget();
+      if (!target) return;
       if (WD.PanZoom.isHeld()) return;
       var svgEl = document.getElementById('gridRefSvg');
       if (!svgEl) return;
@@ -4367,19 +4544,19 @@
       var vbH = parseFloat(svgEl.getAttribute('data-dh')) || 1;
       var x = loc.x / vbW * (fp.width || 1);
       var y = loc.y / vbH * (fp.height || 1);
-      var existing = _grPoints[_grPicking];
-      _grPoints[_grPicking] = {
+      var existing = _grPoints[target];
+      _grPoints[target] = {
         x: x, y: y,
         col: existing ? existing.col : null,
         row: existing ? existing.row : null,
       };
       // A point placed before its label is typed keeps whatever is in the box.
-      var input = document.getElementById('gridRefLabel' + _grPicking.toUpperCase());
+      var input = document.getElementById('gridRefLabel' + target.toUpperCase());
       if (input) {
         var parsed = parseGridLabel(input.value);
         if (parsed) {
-          _grPoints[_grPicking].col = parsed.col;
-          _grPoints[_grPicking].row = parsed.row;
+          _grPoints[target].col = parsed.col;
+          _grPoints[target].row = parsed.row;
         }
       }
       _grPicking = '';
@@ -4448,9 +4625,23 @@
     if (!res || !res.ok) { showToast((res && res.error) || 'That could not be saved.', 'error'); return; }
     resetFloorGrids(res.floors || {});
     configureDirty = true;
-    showToast('Column grid saved for ' + (fp.name || 'this floor') + '.', 'success');
-    // The tick in the floor list, and the button's count, both just changed.
+    /* Setting a grid up is asking for the reference, so the report that is
+       open starts printing it. Leaving the option off would make the next
+       thing he sees - a report with no reference in it - look like the save
+       did nothing. */
+    var optId = gridRefOptionId();
+    var turnedOn = false;
+    if (optId && !currentOpts[optId]) {
+      currentOpts[optId] = true;
+      turnedOn = true;
+      scheduleAutoSave();
+    }
+    showToast('Column grid saved for ' + gridRefFloorName(fp) + '.'
+      + (turnedOn ? ' The reference is now on for this report.' : ''), 'success');
+    // The tick in the floor list, the saved state and the option's row all
+    // just changed.
     refreshGridRefFloorMarks();
+    updateGridRefPreview();
   };
 
   window.clearGridRefFloor = async function () {
@@ -4630,6 +4821,9 @@
         note = '<span class="grid-floor-count">(' + n + ')</span>';
       } else if (_floorGrids[x.fp.id]) {
         note = '<span class="grid-floor-check" title="Column grid set up">✓</span>';
+      } else {
+        // Said in words: an absent tick is not a state anyone reads.
+        note = '<span class="grid-floor-count">Not set up</span>';
       }
       var on = x.idx === cur;
       return '<button type="button" class="grid-floor-tab' + (on ? ' is-current' : '') + '"'
@@ -7623,6 +7817,16 @@
   function placementKeyHtml(opts, aps) {
     var bits = [keySwatch('omni', aps) + ' Access point'];
     if (opts.showCones) bits.push(keySwatch('dir', aps) + ' Directional cone shows aim');
+    /* A bare "C-4" under an AP number means nothing to a reader who was not
+       there when the option was ticked, so the key says what it is - and
+       only on a floor where one is actually printed. */
+    if (opts.labelGrid) {
+      var example = '';
+      (aps || []).some(function (ap) { example = gridRefForAp(ap); return !!example; });
+      if (example) {
+        bits.push('<b>' + WD.esc(example) + '</b> under a number: the nearest column-grid intersection');
+      }
+    }
     return bits.join(' &nbsp;·&nbsp; ');
   }
 
@@ -11736,9 +11940,8 @@
         { id: 'labelHeight', label: 'Add mount height to each label', default: false,
           description: 'A second line under the name, e.g. "3.0 m". Written in the unit chosen in Settings, under Report.' },
         { id: 'labelGrid', label: 'Add the column grid reference to each label', default: false,
-          description: 'A second line under the name, e.g. "C-4" — the nearest column-grid intersection, which is the coordinate system the crew on site already uses. Set the grid up first with the button below; until at least one floor is calibrated this adds nothing.' },
-        { id: '_gridRefSetup', type: 'gridref-button', label: 'Set up column grid…',
-          description: 'Click two intersections you can name on each floor plan. Nothing is read off the drawing. This is the building’s own column grid — not the section grid above, which only decides how a large floor is split across pages.' },
+          gridSetup: true,
+          description: 'A second line under the name, e.g. "C-4": the nearest column-grid intersection, which is how the crew on site finds a spot. This is the building’s own column grid, not the section grid, which only decides how a large floor is split across pages.' },
         { id: 'showCones', label: 'Show aiming cones on directional APs', default: false,
           description: 'Off by default \u2014 this map is about where the APs go. The Antenna Aim Sheet covers aiming.' },
         { id: 'inclDirectional', label: 'Include directional APs', default: true,
@@ -11971,9 +12174,8 @@
         { id: 'signOff',  label: 'Sign-off columns (initials + date)', default: true,
           description: 'Right side of each row keeps two blank cells so the printed sheet doubles as an as-built.' },
         { id: 'gridRef', type: 'check', label: 'Column grid reference', default: false,
-          description: 'Adds a Grid column giving each AP its nearest column-grid intersection, such as C-4 — the coordinate system the crew on site already uses. Set the grid up first with the button below; until at least one floor is calibrated this does nothing.' },
-        { id: '_gridRefSetup', type: 'gridref-button', label: 'Set up column grid…',
-          description: 'Click two intersections you can name on each floor plan. Nothing is read off the drawing.' },
+          gridSetup: true,
+          description: 'Adds a Grid column giving each AP its nearest column-grid intersection, such as C-4: how the crew on site finds a spot. This is the building’s own column grid, not the section grid.' },
         { id: 'units', type: 'select', label: 'Measurement units', default: 'feet',
           options: [
             { value: 'feet',   label: 'Feet' },
@@ -12230,9 +12432,8 @@
         { id: 'showCones', label: 'Show aiming cones on directional APs', default: true,
           description: 'A cone on each directional AP’s marker points the way its antenna is aimed. An AP whose project holds no azimuth cannot have one; the map names those APs underneath.' },
         { id: 'gridRef', type: 'check', label: 'Column grid reference', default: false,
-          description: 'Adds a Grid column giving each AP its nearest column-grid intersection, such as C-4 — the coordinate system the crew on site already uses. Set the grid up first with the button below; until at least one floor is calibrated this does nothing.' },
-        { id: '_gridRefSetup', type: 'gridref-button', label: 'Set up column grid…',
-          description: 'Click two intersections you can name on each floor plan. Nothing is read off the drawing.' },
+          gridSetup: true,
+          description: 'Adds a Grid column giving each AP its nearest column-grid intersection, such as C-4: how the crew on site finds a spot. This is the building’s own column grid, not the section grid.' },
         { id: 'signOff', label: 'Include sign-off / approval block', default: true,
           description: 'Adds a Prepared / Reviewed / Approved signature table at the end.' },
         { id: 'confidential', label: 'Confidentiality notice in footer', default: false,

@@ -375,6 +375,7 @@
         <div class="grid-floor-list" id="gridRefFloorList"></div>
       </nav>
       <div class="grid-modal-main">
+        <p class="grid-ref-intro">Gives each AP the nearest column-grid intersection, such as <strong>C-4</strong>, on the AP Placement Map labels and in the Grid column of AP Installation and the Antenna Aim Sheet. Click two intersections whose names you can read on the drawing, type those names, check the grid drawn over the plan, then <strong>Save this floor</strong>. Each floor is set up on its own and kept on this computer.</p>
         <div class="grid-controls">
           <label id="gridRefFloorSelectWrap">Floor plan:
             <select id="gridRefFloorSelect" data-action-change="call" data-fn="gridRefFloorChanged" data-arg-this="1"></select>
@@ -389,17 +390,20 @@
             <div class="grid-ref-point">
               <button type="button" id="gridRefPickA" class="btn btn-secondary btn-sm"
                       data-action="call" data-fn="gridRefPick" data-arg="a">1. Click an intersection</button>
-              <input type="text" id="gridRefLabelA" placeholder="A-1" maxlength="8"
+              <input type="text" id="gridRefLabelA" placeholder="e.g. A-1" maxlength="8"
                      data-action-input="call" data-fn="gridRefLabelChanged" data-arg="a" data-arg-this="1" aria-label="Label for the first intersection">
             </div>
             <div class="grid-ref-point">
               <button type="button" id="gridRefPickB" class="btn btn-secondary btn-sm"
                       data-action="call" data-fn="gridRefPick" data-arg="b">2. Click another</button>
-              <input type="text" id="gridRefLabelB" placeholder="G-7" maxlength="8"
+              <input type="text" id="gridRefLabelB" placeholder="e.g. G-7" maxlength="8"
                      data-action-input="call" data-fn="gridRefLabelChanged" data-arg="b" data-arg-this="1" aria-label="Label for the second intersection">
             </div>
           </div>
-          <div id="gridRefStatus" class="grid-cell-count"></div>
+          <div class="grid-ref-status">
+            <div id="gridRefFloorState" class="grid-ref-state" role="status"></div>
+            <div id="gridRefStatus" class="grid-cell-count"></div>
+          </div>
         </div>
         <div id="gridRefPreviewContainer" class="grid-preview-container">
           <div id="gridRefPreviewImage" class="grid-preview-image"></div>
@@ -409,13 +413,13 @@
         <h4>Steps</h4>
         <dl>
           <dt>1. Click an intersection you can name</dt>
-          <dd>Any point where a lettered line crosses a numbered one. Type what the drawing calls it &mdash; <kbd>A-1</kbd>, <kbd>A1</kbd> and <kbd>a 1</kbd> are all read the same way.</dd>
+          <dd>Any point on the plan where a lettered line crosses a numbered one. Then type what the drawing calls it &mdash; <kbd>A-1</kbd>, <kbd>A1</kbd> and <kbd>a 1</kbd> are all read the same way.</dd>
           <dt>2. Click a second one, far away</dt>
-          <dd>It must differ in <em>both</em> directions &mdash; a different letter <em>and</em> a different number. The further apart the two are, the more accurate the rest of the grid.</dd>
+          <dd>It must differ in <em>both</em> directions &mdash; a different letter <em>and</em> a different number. The further apart the two are, the more accurate the rest of the grid. To move a point, press its button, then click the plan.</dd>
           <dt>3. Check the drawn grid</dt>
           <dd>The grid it worked out is drawn over the plan. If it does not sit on the columns in the drawing, switch <strong>Letters run</strong> to the other axis.</dd>
           <dt>4. Save, then do the next floor</dt>
-          <dd>Each floor is set up separately &mdash; a mezzanine rarely shares the slab&rsquo;s column lines. Floors left out under <strong>Floors to include</strong> are not listed.</dd>
+          <dd>Each floor is set up separately &mdash; a mezzanine rarely shares the slab&rsquo;s column lines. A saved floor is ticked in the list; the rest say <em>Not set up</em>, and their APs get no reference. Floors left out under <strong>Floors to include</strong> are not listed.</dd>
         </dl>
         <h4>When to leave it off</h4>
         <p>Nothing is read off the drawing, so this assumes one regular grid running square to the sheet. If the drawn grid does not line up &mdash; an interrupted bay, a rotated plan, a building carrying two grids of its own &mdash; press <strong>Turn off for this floor</strong>. A reference that is quietly wrong is worse than none, because whoever is on the ladder cannot tell.</p>
@@ -423,9 +427,9 @@
     </div>
     <div class="grid-modal-footer">
       <button class="btn btn-secondary btn-sm" data-action="call" data-fn="resetGridRefZoom">Reset Zoom</button>
-      <button class="btn btn-secondary btn-sm" data-action="call" data-fn="clearGridRefFloor">Turn off for this floor</button>
+      <button class="btn btn-secondary btn-sm" id="gridRefClearBtn" data-action="call" data-fn="clearGridRefFloor">Turn off for this floor</button>
       <div class="grid-modal-actions">
-        <button class="btn btn-secondary btn-sm" data-action="call" data-fn="closeGridRef">Cancel</button>
+        <button class="btn btn-secondary btn-sm" data-action="call" data-fn="closeGridRef">Close</button>
         <button class="btn btn-primary btn-sm" id="gridRefSaveBtn" data-action="call" data-fn="saveGridRefFloor" disabled>Save this floor</button>
       </div>
     </div>
