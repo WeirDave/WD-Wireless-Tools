@@ -162,7 +162,12 @@ class TheTablesSitOnASheet(unittest.TestCase):
         m = None
         while time.time() < deadline:
             m = driver.execute_script(MEASURE_JS, selector)
-            if m and m["tables"] and all(t["rows"] for t in m["tables"]):
+            # The tables are in the page before the sheets behind them are laid
+            # out, so "tables found" is not "ready": a pass that measured at that
+            # moment found no sheets and died on max() of an empty list. Wait for
+            # the sheets, and for each table to have one.
+            if (m and m["tables"] and m["sheets"]
+                    and all(t["rows"] and t["sheet"] for t in m["tables"])):
                 break
             time.sleep(0.25)
         return m
@@ -203,7 +208,6 @@ class TheTablesSitOnASheet(unittest.TestCase):
                 with self.subTest(browser=kind):
                     driver.set_window_size(1500, 1000)
                     driver.get(self.url)
-                    time.sleep(1.2)
                     driver.set_script_timeout(60)
                     driver.execute_async_script(DROP_JS, self.b64, "Sheet Sample.esx")
                     # One table per floor.

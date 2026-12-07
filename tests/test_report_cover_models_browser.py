@@ -111,7 +111,6 @@ class TheModelsSitUnderTheTotal(unittest.TestCase):
 
     def _render(self, driver):
         driver.get(self.url)
-        time.sleep(1.2)
         driver.set_script_timeout(60)
         driver.execute_async_script(DROP_JS, self.b64, "Sample.esx")
         # The Summary counts every AP in the project, with no filter between.

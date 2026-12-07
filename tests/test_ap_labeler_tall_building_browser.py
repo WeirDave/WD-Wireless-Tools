@@ -20,6 +20,7 @@ import unittest
 import zipfile
 from pathlib import Path
 
+from tests import browsers as _browsers
 from tests.test_squirrel_home_fits_the_screen import BrowserPagesHarness
 from tests.test_strict_pages_work_in_a_browser import HAVE_SELENIUM
 
@@ -86,7 +87,17 @@ class ATallBuilding(BrowserPagesHarness):
             #: And for the floor tabs the tests click, which can arrive after.
             and len(d.find_elements(
                 By.CSS_SELECTOR, "#arFloorTabs .ar-floor-tab")) == FLOORS)
-        time.sleep(0.5)
+        # The count above can be met by a list that is about to be rebuilt, and
+        # the tests then click a tab far down it: Edge in CI got "Cannot read
+        # properties of null (reading 'click')" from a fixed half-second pause.
+        # Ask for the last floor's tab itself, and the first row of the example.
+        _browsers.wait_until(
+            drv,
+            "return !!document.querySelector('#arFloorTabs [data-fp=\"f%d\"]')"
+            " && document.querySelectorAll('#arFloorTabs .ar-floor-tab').length >= %d"
+            " && document.querySelectorAll('#arExampleBody tr').length > 0;"
+            % (FLOORS - 1, FLOORS),
+            "the floor tabs and the example drawn")
 
     def js(self, drv, script, *args):
         return drv.execute_script(script, *args)
@@ -141,7 +152,10 @@ class ATallBuilding(BrowserPagesHarness):
             with self.subTest(browser=kind):
                 self.open(drv)
                 drv.find_element(By.ID, "arShowAllBtn").click()
-                time.sleep(0.2)
+                _browsers.wait_until(
+                    drv, "return document.getElementById('arAllModal').classList.contains('active')"
+                    " && document.querySelectorAll('#arPreviewBody tr').length > 0;",
+                    "the all-names window opening")
                 r = self.js(drv, """
                   var m = document.getElementById('arAllModal');
                   return {open: m.classList.contains('active')
@@ -150,7 +164,9 @@ class ATallBuilding(BrowserPagesHarness):
                 self.assertTrue(r["open"], r)
                 self.assertEqual(r["rows"], PER_FLOOR)
                 drv.find_element(By.TAG_NAME, "body").send_keys(Keys.ESCAPE)
-                time.sleep(0.2)
+                _browsers.wait_until(
+                    drv, "return !document.getElementById('arAllModal').classList.contains('active');",
+                    "the all-names window closing")
                 self.assertFalse(self.js(drv,
                     "return document.getElementById('arAllModal')"
                     ".classList.contains('active');"))
@@ -161,7 +177,9 @@ class ATallBuilding(BrowserPagesHarness):
                 self.open(drv)
                 drv.find_element(
                     By.CSS_SELECTOR, '#arFloorPickTabs [data-arg="chosen"]').click()
-                time.sleep(0.2)
+                _browsers.wait_until(
+                    drv, "return document.querySelectorAll('#arFloorPickList .ar-fp-row').length >= %d;"
+                    % FLOORS, "the floor list under Choose floors")
                 r = self.js(drv, """
                   var rows = document.querySelector('#arFloorPickList .ar-fp-rows');
                   return {count: rows.querySelectorAll('.ar-fp-row').length,

@@ -98,25 +98,29 @@ def _write_esx(path: Path) -> Path:
     return path
 
 
-OPEN_JS = """
+# Waits for the page, drops, waits for the project to load, then for the review
+# to be on the canvas - each a condition. It used to wait a fixed 1.2 s, then
+# 2.5 s, then 1.2 s, and on a busy runner read "Report will render here".
+OPEN_JS = _browsers.REPORT_JS_HELPERS + """
 var done = arguments[arguments.length - 1];
-var bytes = Uint8Array.from(atob(arguments[0]), function (c) { return c.charCodeAt(0); });
-var file = new File([bytes], 'Review Sample.esx', { type: 'application/octet-stream' });
-var dt = new DataTransfer();
-dt.items.add(file);
-document.getElementById('dropzone').dispatchEvent(
-  new DragEvent('drop', { dataTransfer: dt, bubbles: true, cancelable: true }));
-setTimeout(function () {
+wdDropProject(arguments[0], 'Review Sample.esx', function (loaded) {
+  if (!loaded) { done(JSON.stringify({ text: 'project never loaded', marks: 0, lines: 0 })); return; }
   window.selectReport('design');
   window.goStage('review');
-  setTimeout(function () {
-    done(JSON.stringify({
-      text: document.getElementById('reportCanvas').innerText,
-      marks: document.querySelectorAll('#reportCanvas .rep-dr-mark').length,
-      lines: document.querySelectorAll('#reportCanvas .rep-dr-cci').length,
-    }));
-  }, 1200);
-}, 2500);
+  wdWaitFor(function () {
+    var c = document.getElementById('reportCanvas');
+    return /RF DESIGN REVIEW/i.test(c.innerText)
+      && c.querySelectorAll('.rep-dr-mark').length > 0;
+  }, function () {
+    setTimeout(function () {
+      done(JSON.stringify({
+        text: document.getElementById('reportCanvas').innerText,
+        marks: document.querySelectorAll('#reportCanvas .rep-dr-mark').length,
+        lines: document.querySelectorAll('#reportCanvas .rep-dr-cci').length,
+      }));
+    }, 200);
+  });
+});
 """
 
 #: Click the real button. The blob is read on its way to the download, and the
@@ -175,7 +179,6 @@ class TheReviewWorksInABrowser(unittest.TestCase):
         for kind, driver in self._each_browser():
             with self.subTest(browser=kind):
                 driver.get(self.url)
-                time.sleep(1.2)
                 driver.set_script_timeout(90)
                 page = json.loads(driver.execute_async_script(OPEN_JS, self.esx_b64))
                 text = page["text"]

@@ -149,7 +149,6 @@ class EverySheetIsThePaperItsPageAskedFor(unittest.TestCase):
 
     def _print(self, driver, setup):
         driver.get(self.url)
-        time.sleep(1.2)
         driver.set_script_timeout(60)
         driver.execute_async_script(DROP_JS, self.b64, "Sample.esx")
         #: This measures per-page turning, and is only reached in a browser
