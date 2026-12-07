@@ -119,6 +119,29 @@ class TheRunnerRetriesOnlyThat(unittest.TestCase):
         self.assertIn("NoSuchWindowError", said, "the first attempt's evidence is kept")
         self.assertIn("passed on its second attempt", said)
 
+    def test_output_the_console_cannot_encode_does_not_stop_the_retry(self):
+        """A Windows runner's console is cp1252, which has no U+2715."""
+        run_tests.uses_a_browser.cache_clear()
+        with tempfile.TemporaryDirectory(prefix="wd-retry-") as t:
+            root = project(Path(t), """
+                from pathlib import Path
+                MARK = Path(__file__).with_name("seen")
+
+                class T(unittest.TestCase):
+                    def test_it(self):
+                        if not MARK.exists():
+                            MARK.write_text("x")
+                            raise Exception("NoSuchWindowError: closed \u2715")
+            """)
+            raw = io.BytesIO()
+            out = io.TextIOWrapper(raw, encoding="cp1252")
+            results = run_tests.run_all(["test_fake_browser"], 1, False, {}, out=out,
+                                        root=root, timeout=120)
+            said = raw.getvalue().decode("cp1252")
+        self.assertEqual([r.ok for r in results], [True], said)
+        self.assertIn("passed on its second attempt", said)
+        self.assertIn("\\u2715", said, "the character is shown escaped, not dropped")
+
     def test_a_lost_window_both_times_is_still_a_failure(self):
         results, said = self.run_it("""
             class T(unittest.TestCase):

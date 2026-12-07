@@ -240,14 +240,28 @@ class OwnershipIsOnTheRow(unittest.TestCase):
         #: at the first row let a test read the list mid-redraw: Edge in CI
         #: once got `{}` on a commit whose previous run had passed. Bounded,
         #: and loud when the bound is hit, rather than carrying on silently.
+        #: The list is asked for once, and a request the runner drops (the
+        #: stub logs `ConnectionAbortedError` as it tries to answer) leaves the
+        #: page with no rows and nothing that will ask again. Chrome's
+        #: Windows job ended a release run that way with "3 != 0" after the
+        #: full 45 s, on a commit whose previous run had passed. What a person
+        #: does then is press refresh, so the test does too - every 8 s with
+        #: still no rows - and a failure says what the page was showing.
         deadline = time.monotonic() + 45
+        asked_again = time.monotonic() + 8
         count = 0
         while time.monotonic() < deadline:
             count = len(json.loads(self.driver.execute_script(EDGE)))
             if count == 3:
                 break
+            if count == 0 and time.monotonic() >= asked_again:
+                self.driver.execute_script("try { refreshData(false); } catch (e) {}")
+                asked_again = time.monotonic() + 8
             time.sleep(0.25)
-        self.assertEqual(3, count, "the three rows never finished drawing")
+        shown = self.driver.execute_script(
+            "return Array.from(document.querySelectorAll('.toast-text'))"
+            ".map(function (t) { return t.innerText; }).join(' | ').slice(0, 300);")
+        self.assertEqual(3, count, "the three rows never finished drawing; the page said: %r" % shown)
 
     def _edges(self):
         got = json.loads(self.driver.execute_script(EDGE))

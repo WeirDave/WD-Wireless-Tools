@@ -86,15 +86,10 @@ class _StubApi(SimpleHTTPRequestHandler):
 
 #: Drops the project, opens the picker, and records what the handlers send.
 #: The real page code runs throughout; only WD.api is replaced.
-SETUP_JS = r"""
+SETUP_JS = _browsers.REPORT_JS_HELPERS + r"""
 var done = arguments[arguments.length - 1];
-var bytes = Uint8Array.from(atob(arguments[0]), function (c) { return c.charCodeAt(0); });
-var file = new File([bytes], 'grid-fixture.esx', { type: 'application/octet-stream' });
-var dt = new DataTransfer();
-dt.items.add(file);
-document.getElementById('dropzone').dispatchEvent(
-  new DragEvent('drop', { dataTransfer: dt, bubbles: true, cancelable: true }));
-setTimeout(function () {
+wdDropProject(arguments[0], 'grid-fixture.esx', function (loaded) {
+  if (!loaded) { done({ opened: false, floors: 0 }); return; }
   window.__sent = [];
   var real = window.WD.api;
   window.WD.api = function (action, body) {
@@ -111,7 +106,7 @@ setTimeout(function () {
   var modal = document.getElementById('gridRefModal');
   done({ opened: !!modal && !modal.hidden,
          floors: document.getElementById('gridRefFloorSelect').options.length });
-}, 2500);
+});
 """
 
 #: One click at a fraction of the **plan**, dispatched as a real MouseEvent at
@@ -212,7 +207,6 @@ class ThePickerSavesWhatWasClicked(unittest.TestCase):
                 driver.set_window_size(1600, 1200)
                 driver.set_script_timeout(60)
                 driver.get(self.url)
-                time.sleep(1.2)
                 opened = driver.execute_async_script(SETUP_JS, self.b64)
                 self.assertTrue(opened["opened"],
                                 f"{kind}: the picker did not open")
@@ -241,7 +235,11 @@ class ThePickerSavesWhatWasClicked(unittest.TestCase):
                 self.assertFalse(save.get_attribute("disabled"),
                                  "Save stayed disabled on a grid that solves")
                 driver.execute_script("window.saveGridRefFloor();")
-                time.sleep(0.6)
+                # The save is asynchronous: wait for it to reach the server
+                # stub rather than for 0.6 s.
+                _browsers.wait_until(
+                    driver, "return window.__sent.some(c => c.action === 'report/grid/save');",
+                    "the grid save reaching the server")
                 sent = driver.execute_script(
                     "return window.__sent.filter(c => c.action === 'report/grid/save');")
                 self.assertTrue(sent, "nothing was sent to the server")
@@ -263,7 +261,11 @@ class ThePickerSavesWhatWasClicked(unittest.TestCase):
             with self.subTest(browser=kind):
                 self._calibrate(driver)
                 driver.execute_script("window.saveGridRefFloor();")
-                time.sleep(0.6)
+                # The save is asynchronous: wait for it to reach the server
+                # stub rather than for 0.6 s.
+                _browsers.wait_until(
+                    driver, "return window.__sent.some(c => c.action === 'report/grid/save');",
+                    "the grid save reaching the server")
                 sent = driver.execute_script(
                     "return window.__sent.filter(c => c.action === 'report/grid/save');")
                 grid = sent[0]["body"]["grid"]
@@ -301,7 +303,11 @@ class ThePickerSavesWhatWasClicked(unittest.TestCase):
                     "var s = document.getElementById('gridRefAxis');"
                     "s.value = 'y'; window.gridRefAxisChanged(s);")
                 driver.execute_script("window.saveGridRefFloor();")
-                time.sleep(0.6)
+                # The save is asynchronous: wait for it to reach the server
+                # stub rather than for 0.6 s.
+                _browsers.wait_until(
+                    driver, "return window.__sent.some(c => c.action === 'report/grid/save');",
+                    "the grid save reaching the server")
                 sent = driver.execute_script(
                     "return window.__sent.filter(c => c.action === 'report/grid/save');")
                 self.assertEqual(sent[0]["body"]["grid"]["lettersAxis"], "y")

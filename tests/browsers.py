@@ -32,6 +32,7 @@ import shutil
 import socket
 import threading
 import sys
+import time
 from http.server import ThreadingHTTPServer
 from pathlib import Path
 
@@ -678,3 +679,75 @@ def port_held(server) -> bool:
     finally:
         probe.close()
     return False
+
+
+# ── Waiting for a page, not for a number of seconds ──────────────────────────
+#
+# CI's runners are shared and slow, and how slow changes from run to run. A
+# test that sleeps a fixed time and then asserts passes on a quiet runner and
+# fails on a busy one, in whichever module happened to be unlucky: over a week
+# the Windows browser jobs failed on a different unrelated test each time, and
+# the failures read "Report will render here" where the review should be,
+# "max() iterable argument is empty" where the sheets should be measured, and
+# "Cannot read properties of null (reading 'click')" where a tab should be.
+# Each was a test that had read the page before the page had got there.
+# A fixed wait is a guess about the runner; a condition is a fact about the
+# page. `tests/test_browser_tests_wait_for_the_page.py` holds the count of
+# fixed waits down.
+
+def wait_until(driver, script, what, timeout=30.0, *args):
+    """Poll `script` (a JS body that `return`s) until it is truthy; return what
+    it returned. Raises AssertionError saying `what` was being waited for, and
+    for how long, so a page that really never gets there is a finding with its
+    own message rather than a stray exception from the line after."""
+    deadline = time.monotonic() + timeout
+    while True:
+        value = driver.execute_script(script, *args)
+        if value:
+            return value
+        if time.monotonic() >= deadline:
+            raise AssertionError("%s: not true after %.0fs" % (what, timeout))
+        time.sleep(0.1)
+
+
+#: JS helpers to put in front of an `execute_async_script` body that works on
+#: the Report page. `wdWaitFor(cond, then)` polls every 50 ms and calls
+#: `then(true)` when `cond()` is true, or `then(false)` after 45 s.
+#: `wdDropProject(b64, name, then)` waits for the page's scripts, drops the
+#: file on the real drop zone, and calls `then(ok)` when the project is
+#: loaded - which is when the page hides the drop zone and puts the file's
+#: name on the badge, in the same synchronous block as the rest of the load.
+#: Dropping before the page has attached its handler loses the drop silently,
+#: which is what a fixed sleep after `driver.get` invites.
+REPORT_JS_HELPERS = r"""
+function wdWaitFor(cond, then) {
+  var t0 = Date.now();
+  (function tick() {
+    var ok = false;
+    try { ok = !!cond(); } catch (e) { ok = false; }
+    if (ok) { then(true); return; }
+    if (Date.now() - t0 > 45000) { then(false); return; }
+    setTimeout(tick, 50);
+  })();
+}
+function wdDropProject(b64, name, then) {
+  wdWaitFor(function () {
+    return document.readyState === 'complete'
+      && typeof window.selectReport === 'function'
+      && typeof window.goStage === 'function'
+      && !!document.getElementById('dropzone');
+  }, function (ready) {
+    if (!ready) { then(false); return; }
+    var bytes = Uint8Array.from(atob(b64), function (c) { return c.charCodeAt(0); });
+    var dt = new DataTransfer();
+    dt.items.add(new File([bytes], name, { type: 'application/octet-stream' }));
+    document.getElementById('dropzone').dispatchEvent(
+      new DragEvent('drop', { dataTransfer: dt, bubbles: true, cancelable: true }));
+    wdWaitFor(function () {
+      var badge = document.getElementById('fileBadge');
+      return document.getElementById('dropzone').hidden
+        && badge && badge.textContent === name;
+    }, then);
+  });
+}
+"""
