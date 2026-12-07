@@ -94,6 +94,18 @@ return arguments[0].map(function (sel) {
 });
 """
 
+#: How much of the compact layout's one-line summary is cut off. 0 is none: the
+#: element is as tall as its text. A line clamped to a few lines with an
+#: ellipsis, or `overflow: hidden` on a box too short for it, shows here as a
+#: positive number - which no stub-DOM test can see, because it has no layout.
+CLIP_JS = r"""
+var el = document.getElementById('compactBrief');
+if (!el) return null;
+var cs = getComputedStyle(el);
+return { clipped: el.scrollHeight - el.clientHeight, text: el.textContent,
+         overflow: cs.overflowY, clamp: cs.webkitLineClamp };
+"""
+
 LEGIBLE = ['.rep-opt-help-title', '.rep-opt-help-text', '.rep-opts-on li',
            '.rep-opt-group-title', '.rep-side-head', '.rep-scope-summary b',
            '.rep-scope-title', '.rep-preview-title', '.rep-preview-summary .rep-preview-desc',
@@ -138,6 +150,7 @@ def _make(kind, binary):
             d.execute_script(
                 "localStorage.removeItem('wd-report-explain');"
                 "localStorage.removeItem('wd-report-scope-open');"
+                "localStorage.removeItem('wd-report-compact');"
                 "document.documentElement.setAttribute('data-theme', 'dark');")
 
         def _open(self, report):
@@ -245,6 +258,30 @@ def _make(kind, binary):
             box.click()
             self._wait("return document.getElementById('optsOnSummary').textContent.indexOf('Summary strip') < 0",
                        "the unticked option is still listed")
+
+        def test_the_compact_summary_shows_every_item_and_cuts_none_off(self):
+            """The compact layout's one line lists what is on. It was clamped to
+            three lines with an ellipsis, which hid the very option someone
+            was looking for; it now wraps as far as it takes."""
+            d = self.driver
+            d.execute_script("localStorage.setItem('wd-report-compact', '1');")
+            for width in (1440, 390):
+                with self.subTest(width=width):
+                    d.set_window_size(width, 900)
+                    self._open('location')
+                    # A template not yet saved shows the editor; saving it is
+                    # what folds it, so do that if the button is there.
+                    if d.execute_script("return !!document.querySelector('[data-fn=\"saveCompactSetup\"]');"):
+                        d.execute_script("saveCompactSetup();")
+                    m = self._wait(
+                        "var b = document.getElementById('compactBrief');"
+                        "return b && b.textContent.length > 20 ? true : false;",
+                        "the one-line summary") and d.execute_script(CLIP_JS)
+                    self.assertIsNotNone(m, "no summary line")
+                    self.assertLessEqual(m["clipped"], 1, "the summary is cut off by %spx (overflow %s, clamp %s)"
+                                         % (m["clipped"], m["overflow"], m["clamp"]))
+                    self.assertNotIn("\u2026", m["text"])
+                    self.assertNotIn("...", m["text"])
 
         def test_the_new_parts_are_legible_in_both_themes(self):
             d = self.driver
