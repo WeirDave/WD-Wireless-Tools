@@ -9819,6 +9819,26 @@ body.tool-aprename .dropzone-logo { background-image: url(ap-labeler-v1.0-560x56
 .rep-config-main .rep-check[data-opt-row]:hover,
 .rep-config-main .rep-check[data-opt-row]:focus-within { background: var(--surface-raised); }
 
+/* The compact Configure layout: the layout controls, then one line saying
+   what is on and a button to unfold the rest. Off until chosen. */
+.rep-compact-bar {
+  display: flex; align-items: center; gap: var(--sp-3); flex-wrap: wrap;
+  margin-top: var(--sp-3); padding: var(--sp-3) var(--sp-4);
+  border: 1px solid var(--border); border-radius: var(--r-md);
+  background: var(--surface-raised);
+}
+.rep-compact-text {
+  flex: 1 1 260px; min-width: 0; color: var(--text-2); font-size: var(--fs-small);
+  display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden;
+}
+.rep-compact-text b { color: var(--text); }
+.rep-compact-fold { margin-top: var(--sp-3); }
+.rep-compact-fold[hidden] { display: none; }
+.rep-compact-toggle { margin-top: var(--sp-1); }
+/* Folded, there is nothing under the pointer to explain. */
+.rep-config-folded .rep-opt-help,
+.rep-config-folded .rep-explain-toggle { display: none; }
+
 /* Explanations are off under the options and on in the side panel. A note a
    control wrote about itself - a file refused, the file being compared
    against - stays, because it is news rather than explanation. "Show every
@@ -13004,6 +13024,7 @@ html:has(.settings-wrap) { scrollbar-gutter: stable; }
   body.tool-report .rep-preview-body span,
   body.tool-report .rep-check-desc,
   body.tool-report .rep-scope-line,
+  body.tool-report .rep-compact-text,
   body.tool-report .rep-opt-help-text,
   body.tool-report .rep-opts-on { font-size: 14px; }
   body.tool-report .rep-preview-body b,

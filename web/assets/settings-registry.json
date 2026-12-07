@@ -541,6 +541,11 @@
     "key": "wd-report-scope-open",
     "category": "ui-state",
     "label": "Report: floor and AP lists open on the Configure step"
+  },
+  {
+    "key": "wd-report-compact",
+    "category": "ui-state",
+    "label": "Report: the compact Configure layout, showing only the layout and a one-line summary once a report is set up"
   }
     ]
   },
