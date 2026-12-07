@@ -6795,6 +6795,18 @@
     return swatches.join('') + (extra > 0 ? '<span class="rep-key-more">+' + extra + '</span>' : '');
   }
 
+  /* The AP's own colour as a small square beside its number in the
+     installation table, matching its marker on the plan. An AP with no colour
+     gets an empty square of the same size, so the numbers stay in one line. */
+  function apColorChip(ap) {
+    if (!ap.color) return '<span class="rep-ap-chip rep-ap-chip--none"></span>';
+    var fill = WD.safeColor(WD.resolveApColor(ap.color));
+    var name = WD.ekahauColorName(WD.ekahauColorKey(ap.color));
+    return '<span class="rep-ap-chip" role="img" aria-label="' + WD.escAttr(name)
+      + '" title="' + WD.escAttr(name) + '" style="background:' + WD.escAttr(fill)
+      + ';border-color:' + WD.escAttr(WD.outlineOn(fill)) + '"></span>';
+  }
+
   function antennaKeyHtml(opts, aps, ctx) {
     var dirAps = [], omniAps = [];
     /* Sorted by the radio the marker is drawn from, with the marker's own
@@ -11681,6 +11693,9 @@
     var showDir = aps.some(function (ap) { return !apIsOmniOnly(ap); });
     var showCP = opts.showChannelPower !== false;
     var showGrid = showsGridColumn(opts);
+    // Only a floor with a coloured AP on it gets squares at all.
+    var showChips = aps.some(function (ap) { return !!ap.color; });
+    var longestNum = 0;
 
     /* This table is rendered per floor and the floor name is already the
        heading directly above it, so a Floor column repeats one value on every
@@ -11703,6 +11718,7 @@
     var rows = '';
     aps.forEach(function (ap) {
       var lbl = apLabel(ap, opts.shortLabels === false ? 'full' : 'short');
+      longestNum = Math.max(longestNum, lbl.length);
       var floorName = fp ? (fp.name || '—') : '—';
       var bf = fp && proj.buildingFloors[fp.id];
       var buildingName = bf && proj.buildings[bf.buildingId]
@@ -11779,7 +11795,9 @@
       dirCells += '<td class="rep-az" title="' + WD.escAttr(ants.map(function (a) { return a.name; }).join(', ')) + '">'
         + WD.esc(ants.length ? ants.map(function (a) { return antKeys[a.id] || a.name; }).join(', ') : '—') + '</td>';
       rows += '<tr' + (nameIssue ? ' class="rep-loc-warn-row"' : '') + '>'
-        + '<td class="rep-num">' + WD.esc(lbl || '—') + '</td>'
+        + '<td class="rep-num' + (showChips ? ' rep-chipped' : '') + '">'
+        + (showChips ? apColorChip(ap) : '')
+        + WD.esc(lbl || '—') + '</td>'
         + '<td class="rep-name">' + WD.esc(ap.name || '(unnamed)') + '</td>'
         + '<td class="rep-ellip">' + WD.esc(ap.vendor || '—') + '</td>'
         + '<td class="rep-ellip">' + WD.esc(ap.model || '—') + '</td>'
@@ -11812,7 +11830,9 @@
     // copies it onto a label - so it gets the largest share and the columns
     // that can be abbreviated give way to it.
     var printCols = [
-      { key: 'num', weight: 9 },
+      // The colour square shares this column and never wraps off its number,
+      // so a duplicate's "05-001" needs the width for both.
+      { key: 'num', weight: !showChips ? 9 : longestNum > 4 ? 17 : 11 },
       { key: 'name', weight: 30 },
       { key: 'vendor', weight: 12 },
       { key: 'model', weight: 16 },
