@@ -155,40 +155,46 @@ class _StubApi(SimpleHTTPRequestHandler):
 
 
 #: Drop the "after" file on the real drop zone, then choose the report.
-OPEN_JS = """
+# Every wait is for the page to reach a state, not for a number of seconds: the
+# fixed 2.5 s and 0.8 s this used were overrun on a busy CI runner.
+OPEN_JS = _browsers.REPORT_JS_HELPERS + """
 var done = arguments[arguments.length - 1];
-var bytes = Uint8Array.from(atob(arguments[0]), function (c) { return c.charCodeAt(0); });
-var file = new File([bytes], arguments[1], { type: 'application/octet-stream' });
-var dt = new DataTransfer();
-dt.items.add(file);
-document.getElementById('dropzone').dispatchEvent(
-  new DragEvent('drop', { dataTransfer: dt, bubbles: true, cancelable: true }));
-setTimeout(function () {
+wdDropProject(arguments[0], arguments[1], function () {
   // The real journey: pick the report, then walk on to the step that renders
   // it. The document is built at Review, not at Configure.
   window.selectReport('audit');
   window.goStage('review');
-  setTimeout(function () { done(document.getElementById('reportCanvas').innerText); }, 800);
-}, 2500);
+  wdWaitFor(function () {
+    return document.getElementById('reportCanvas').innerText.trim().length > 0;
+  }, function () { done(document.getElementById('reportCanvas').innerText); });
+});
 """
 
 #: Hand the "before" file to the real input and fire the real change event.
-BASELINE_JS = """
+BASELINE_JS = _browsers.REPORT_JS_HELPERS + """
 var done = arguments[arguments.length - 1];
+var name = arguments[1];
 var bytes = Uint8Array.from(atob(arguments[0]), function (c) { return c.charCodeAt(0); });
-var file = new File([bytes], arguments[1], { type: 'application/octet-stream' });
+var file = new File([bytes], name, { type: 'application/octet-stream' });
 var dt = new DataTransfer();
 dt.items.add(file);
 var input = document.getElementById('baselineInput');
 input.files = dt.files;
 input.dispatchEvent(new Event('change', { bubbles: true }));
-setTimeout(function () {
-  done(JSON.stringify({
-    canvas: document.getElementById('reportCanvas').innerText,
-    html: document.getElementById('reportCanvas').innerHTML.slice(0, 200000),
-    panel: (document.getElementById('reportOpts') || document.body).innerText,
-  }));
-}, 2500);
+// Until the earlier file has been read and compared, the canvas still says to
+// choose one; it names the file once the comparison is drawn.
+wdWaitFor(function () {
+  return document.getElementById('reportCanvas').innerText.indexOf(name) >= 0
+    && (document.getElementById('reportOpts') || document.body).innerText.indexOf(name) >= 0;
+}, function () {
+  setTimeout(function () {
+    done(JSON.stringify({
+      canvas: document.getElementById('reportCanvas').innerText,
+      html: document.getElementById('reportCanvas').innerHTML.slice(0, 200000),
+      panel: (document.getElementById('reportOpts') || document.body).innerText,
+    }));
+  }, 200);
+});
 """
 
 
@@ -261,7 +267,6 @@ class TheReportCanBeReachedAndUsedTests(unittest.TestCase):
 
     def _run(self, driver):
         driver.get(self.url)
-        time.sleep(1.2)
         driver.set_script_timeout(90)
         empty = driver.execute_async_script(
             OPEN_JS, self.after_b64, "Site - as built.esx")
@@ -323,11 +328,10 @@ class TheReportCanBeReachedAndUsedTests(unittest.TestCase):
         for kind, driver in self._each_browser():
             with self.subTest(browser=kind):
                 driver.get(self.url)
-                time.sleep(1.2)
                 driver.set_script_timeout(90)
                 driver.execute_async_script(
                     OPEN_JS, self.after_b64, "Site - as built.esx")
-                panel = driver.execute_async_script(r"""
+                panel = driver.execute_async_script(_browsers.REPORT_JS_HELPERS + r"""
                   var done = arguments[arguments.length - 1];
                   var dt = new DataTransfer();
                   dt.items.add(new File(['not a project'], 'notes.txt',
@@ -335,11 +339,15 @@ class TheReportCanBeReachedAndUsedTests(unittest.TestCase):
                   var input = document.getElementById('baselineInput');
                   input.files = dt.files;
                   input.dispatchEvent(new Event('change', { bubbles: true }));
-                  setTimeout(function () {
+                  // The refusal is the thing being waited for.
+                  wdWaitFor(function () {
+                    return (document.getElementById('reportOpts') || document.body)
+                      .innerText.indexOf('not an .esx') >= 0;
+                  }, function () {
                     done((document.getElementById('reportOpts') || document.body).innerText
                          + '\n---\n'
                          + document.getElementById('reportCanvas').innerText);
-                  }, 1500);
+                  });
                 """)
                 self.assertIn("not an .esx", panel,
                               f"{kind}: a non-project file was taken silently")

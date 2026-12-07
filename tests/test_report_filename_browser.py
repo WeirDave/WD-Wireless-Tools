@@ -117,15 +117,14 @@ class _StubApi(SimpleHTTPRequestHandler):
 #: title after the page has had time to parse and look the folder up. Kept as
 #: it was: test_report_first_sheet_orientation_browser imports it and drives it
 #: with execute_async_script, so it must still call its callback.
-DROP_JS = """
+DROP_JS = _browsers.REPORT_JS_HELPERS + """
 var done = arguments[arguments.length - 1];
-var bytes = Uint8Array.from(atob(arguments[0]), function (c) { return c.charCodeAt(0); });
-var file = new File([bytes], arguments[1], { type: 'application/octet-stream' });
-var dt = new DataTransfer();
-dt.items.add(file);
-var dz = document.getElementById('dropzone');
-dz.dispatchEvent(new DragEvent('drop', { dataTransfer: dt, bubbles: true, cancelable: true }));
-setTimeout(function () { done(document.title); }, 2500);
+// Waits for the page's scripts, drops, then waits for the project to be
+// loaded - not a fixed 2.5 s, which a busy CI runner overran: the next line of
+// the test then read "Report will render here".
+wdDropProject(arguments[0], arguments[1], function () {
+  setTimeout(function () { done(document.title); }, 300);
+});
 """
 
 #: The same drop, returning at once: this file waits for what the drop causes

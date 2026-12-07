@@ -114,7 +114,7 @@ def _esx(variant: str) -> bytes:
     return buf.getvalue()
 
 
-BASELINE_JS = """
+BASELINE_JS = _browsers.REPORT_JS_HELPERS + """
 var done = arguments[arguments.length - 1];
 var bytes = Uint8Array.from(atob(arguments[0]), function (c) { return c.charCodeAt(0); });
 var dt = new DataTransfer();
@@ -122,7 +122,11 @@ dt.items.add(new File([bytes], 'Before.esx', { type: 'application/octet-stream' 
 var inp = document.getElementById('baselineInput');
 inp.files = dt.files;
 inp.dispatchEvent(new Event('change', { bubbles: true }));
-setTimeout(function () { done(true); }, 1500);
+// Until the earlier file is read, the options panel does not name it.
+wdWaitFor(function () {
+  return (document.getElementById('reportOpts') || document.body)
+    .innerText.indexOf('Before.esx') >= 0;
+}, function () { done(true); });
 """
 
 #: A magenta rectangle the size of each plan layer's viewBox, to find on paper.
@@ -161,7 +165,6 @@ class ThePlanLayerPrintsOnThePlan(unittest.TestCase):
 
     def _print(self, driver, report, setup=""):
         driver.get(self.url)
-        time.sleep(1.2)
         driver.set_script_timeout(60)
         driver.execute_async_script(DROP_JS, self.after, "Sample Overlay Project.esx")
         driver.execute_script("window.repSheetsFollowDialog = false; markSheetPolicy();"
@@ -171,7 +174,14 @@ class ThePlanLayerPrintsOnThePlan(unittest.TestCase):
         if setup:
             driver.execute_script(setup)
         driver.execute_script("goStage('review');")
-        time.sleep(2.5)
+        # Wait for the plans to be on the sheets and their images decoded - the
+        # fixed 2.5 s this was is what a busy runner overran.
+        _browsers.wait_until(
+            driver,
+            "var svgs = document.querySelectorAll('#reportCanvas .rep-overview-plan > svg');"
+            "var imgs = Array.from(document.querySelectorAll('#reportCanvas img'));"
+            "return svgs.length > 0 && imgs.every(function (i) { return i.complete; });",
+            "the plans drawn on the report", timeout=45)
         marked = driver.execute_script(MARK_JS)
         pdf = base64.b64decode(driver.print_page(PrintOptions()))
         return marked, pymupdf.open(stream=pdf, filetype="pdf")

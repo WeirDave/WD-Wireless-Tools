@@ -25,21 +25,17 @@ from tests import browsers as _browsers
 from tests import test_column_grid_picker_browser as _picker
 
 
-SETUP_JS = r"""
+SETUP_JS = _browsers.REPORT_JS_HELPERS + r"""
 var done = arguments[arguments.length - 1];
-var bytes = Uint8Array.from(atob(arguments[0]), function (c) { return c.charCodeAt(0); });
-var dt = new DataTransfer();
-dt.items.add(new File([bytes], 'grid-fixture.esx', { type: 'application/octet-stream' }));
-document.getElementById('dropzone').dispatchEvent(
-  new DragEvent('drop', { dataTransfer: dt, bubbles: true, cancelable: true }));
-setTimeout(function () {
+wdDropProject(arguments[0], 'grid-fixture.esx', function (loaded) {
+  if (!loaded) { done({ opened: false }); return; }
   window.openGridConfig();
   // A 3x2 grid, whatever the automatic split chose.
   for (var i = 0; i < 20; i++) { window.adjustGridCols(-1); window.adjustGridRows(-1); }
   window.adjustGridCols(1); window.adjustGridCols(1); window.adjustGridRows(1);
   var modal = document.getElementById('gridConfigModal');
   done({ opened: !!modal && !modal.hidden });
-}, 2500);
+});
 """
 
 STATE_JS = r"""
@@ -108,7 +104,6 @@ class CellsCanBeCombinedInTheDialog(unittest.TestCase):
                     continue
                 started += 1
                 driver.get(self.url)
-                time.sleep(1.2)
                 opened = driver.execute_async_script(SETUP_JS, self.b64)
                 self.assertTrue(opened["opened"], f"{kind}: the grid dialog did not open")
                 yield kind, driver
