@@ -73,11 +73,11 @@
   var _onlyFloor = null;
   var _chosenFloors = {};
   /* 'floor' finishes a floor before moving up; 'color' carries one colour
-     through the whole building. Only consulted when ordering is by-color. */
+     through the whole building. Only consulted while grouping by colour. */
   var _nesting = 'floor';
   // What was read out of the loaded project, for the note. Null when nothing.
   var _inferred = null;
-  // The colour sequence for the By Colour ordering, newest choice last.
+  // The colour sequence for Group by colour, newest choice last.
   var _colorOrder = [];
 
   /* ── segment builder model ──────────────────────────────────────── */
@@ -224,35 +224,45 @@
     document.querySelectorAll('#arNestTabs .ar-scope-tab').forEach(function (t) {
       t.classList.toggle('active', t.getAttribute('data-nest') === n);
     });
-    var forced = false;
-    if (n === 'color' && _scope === 'perFloor') {
-      arSetScope('all');            // this calls updateAll() itself
-      forced = true;
-    }
+    var forced = syncScopeLock();   // calls updateAll() itself when it forces
     var desc = $('arNestDesc');
     if (desc) {
       desc.textContent = n === 'color'
         ? 'Every blue in the building, then every green, then every grey. One continuous sequence — a per-floor counter cannot survive leaving a floor and coming back.'
         : 'Floor 1’s colours in your order, then floor 2’s, and so on. Each floor is finished before the next.';
     }
-    var tabs = document.querySelectorAll('#arScopeTabs .ar-scope-tab');
-    tabs.forEach(function (t) {
-      var lock = (n === 'color' && t.getAttribute('data-scope') === 'perFloor');
+    if (forced) toast('Numbering set to Continuous — colour-through-building is one continuous sequence', 'info');
+    if (!forced) updateAll();
+  };
+
+  /* Colour through the building is in force only while grouping is on and the
+     order is not Manual. Returns true when it had to move Numbering. */
+  function colorMajorFor(settings) {
+    return !!settings.groupColor && settings.order !== 'manual' && _nesting === 'color';
+  }
+
+  function syncScopeLock() {
+    var on = colorMajorFor({ groupColor: $('arGroupColor').checked, order: $('arOrder').value });
+    document.querySelectorAll('#arScopeTabs .ar-scope-tab').forEach(function (t) {
+      var lock = (on && t.getAttribute('data-scope') === 'perFloor');
       t.disabled = lock;
       t.title = lock
         ? 'Not available while numbering a colour through the whole building — the sequence leaves each floor and comes back.'
         : '';
     });
-    if (forced) toast('Numbering set to Continuous — colour-through-building is one continuous sequence', 'info');
-    if (!forced) updateAll();
-  };
+    if (on && _scope === 'perFloor') {
+      arSetScope('all');
+      return true;
+    }
+    return false;
+  }
 
   function syncNestPanel() {
     var panel = $('arNestPanel');
     if (!panel) return;
     // Nothing to nest on a single-floor project.
     var multiFloor = (S.floors || []).length > 1;
-    panel.hidden = !($('arOrder').value === 'by-color' && multiFloor);
+    panel.hidden = !($('arGroupColor').checked && !isManual() && multiFloor);
     // The description explains what the active choice does, so it has to say
     // something before anyone has clicked anything.
     var desc = $('arNestDesc');
@@ -300,6 +310,9 @@
       return seg.byFloor[ap.floorPlanId];
     }
     var name = (ap && ap.name) || '';
+    /* Ekahau's placeholder holds nothing of the scheme: splitting
+       "Simulated AP-47" wrote "Simulated AP" or "47" into the new name. */
+    if (/^\s*simulated\b/i.test(name)) return seg.sample || '';
     var parts = name.split(seg.sep || '-');
     var i = seg.index || 0;
     if (i < parts.length && parts[i]) return parts[i];
@@ -592,8 +605,13 @@
     }
 
     read.floorKept = false;
+    var loneFloorAt = loneFloorColumn(read);
+    read.loneFloor = loneFloorAt >= 0;
     _segments = read.segments.map(function (seg, i) {
-      if (seg.type === 'text')    return { type: 'text', value: seg.value };
+      if (seg.type === 'text') {
+        return i === loneFloorAt ? { type: 'floor', value: '' }
+                                 : { type: 'text', value: seg.value };
+      }
       if (seg.type === 'floor') {
         /* Floor rebuilds the token from the storey number, two digits. That
            reproduces the names only when the column already holds exactly
@@ -640,6 +658,22 @@
       if (out[ap.floorPlanId] == null) out[ap.floorPlanId] = bits[i];
     });
     return out;
+  }
+
+  /* Only one floor labelled, in a project with more: nothing differs between
+     floors, so the floor column read as fixed text and every other floor was
+     given the labelled floor's number. A single fixed part equal to that
+     floor's number is the floor. Two (building 01, floor 01) cannot be told
+     apart and stay text. The labelled floor's names are the same either way. */
+  function loneFloorColumn(read) {
+    if (S.floors.length < 2) return -1;
+    var found = [];
+    read.segments.forEach(function (seg, i) {
+      if (seg.type !== 'text') return;
+      var tokens = floorTokens(read, i);
+      if (Object.keys(tokens).length === 1 && tokensAreFloorNumbers(tokens)) found.push(i);
+    });
+    return found.length === 1 ? found[0] : -1;
   }
 
   function tokensAreFloorNumbers(tokens) {
@@ -696,7 +730,10 @@
     var from = all
       ? 'all ' + read.matched + ' AP' + (read.matched === 1 ? '' : 's')
       : read.matched + ' of ' + read.total + ' APs';
-    var floorNote = read.floors > 1
+    var floorNote = read.loneFloor
+      ? ' Only one floor is named this way. The part that matches its floor '
+        + 'number is set to Floor.'
+      : read.floors > 1
       ? (read.floorKept
           ? ' The segment that changes between floors is not the floor number, '
             + 'so each floor keeps the one it has.'
@@ -1023,7 +1060,8 @@
     return {
       segments: segmentsFromSettings(s) || mine.segments,
       sepS: s.sepS != null ? s.sepS : mine.sepS,
-      scope: s.nesting === 'color' ? 'all' : (s.scope || mine.scope)
+      scope: s.nesting === 'color' && (s.groupColor || s.order === 'by-color')
+        ? 'all' : (s.scope || mine.scope)
     };
   }
 
@@ -1042,7 +1080,9 @@
     _segments = JSON.parse(JSON.stringify(_ownPattern.segments));
     var sel = $('arSepStructured');
     if (sel && _ownPattern.sepS != null) sel.value = _ownPattern.sepS;
-    if (_nesting !== 'color') arSetScope(_ownPattern.scope);
+    if (!colorMajorFor({ groupColor: $('arGroupColor').checked, order: $('arOrder').value })) {
+      arSetScope(_ownPattern.scope);
+    }
     _inferred = null;
     renderSegments();
   }
@@ -1072,6 +1112,7 @@
       scope:     _scope,
       nesting:   _nesting,
       order:     $('arOrder').value,
+      groupColor: $('arGroupColor').checked,
       colorOrder: _colorOrder.slice(),
       segments:  _segments.map(function (s) {
         var o = { type: s.type };
@@ -1127,12 +1168,18 @@
 
   function applySettings(s) {
     if (s.mode) arSetMode(s.mode);
+    /* Grouping used to be an entry in the Ordering list, which walked each
+       colour nearest-neighbour. A pattern saved that way keeps doing that. */
+    if (s.order) {
+      var wasEntry = s.order === 'by-color';
+      $('arOrder').value = wasEntry ? 'proximity' : s.order;
+      $('arGroupColor').checked = wasEntry || !!s.groupColor;
+    }
     if (s.nesting) arSetNesting(s.nesting);
-    // After nesting, so colour-major's continuous rule is not undone by a
-    // stale saved scope from before the two were ever combined.
     if (s.scope) arSetScope(s.scope);
-    if (s.nesting === 'color') arSetScope('all');
-    if (s.order)     $('arOrder').value = s.order;
+    // After the scope, so colour-major's continuous rule is not undone by a
+    // stale saved scope from before the two were ever combined.
+    syncScopeLock();
     if (Array.isArray(s.colorOrder)) _colorOrder = s.colorOrder.slice();
     var segs = segmentsFromSettings(s);
     if (segs) { _segments = segs; renderSegments(); }
@@ -1473,19 +1520,22 @@
     return (px / imgPx) * dim;
   }
 
-  function sortAPs(aps, method, floor) {
+  /* `grouped` numbers colour by colour, each colour in the chosen method.
+     `among` is every AP on the floor when `aps` is one colour of it: rows,
+     columns and the centre of the plan are read off the whole floor. */
+  function sortAPs(aps, method, floor, grouped, among) {
     if (!aps.length) return [];
+    if (grouped && method !== 'manual') return sortByColorGroup(aps, _colorOrder, method, floor);
     var sorted = aps.slice();
     switch (method) {
-      case 'row-ltr':   return sortByRow(sorted, false, floor);
-      case 'row-rtl':   return sortByRow(sorted, true, floor);
+      case 'row-ltr':   return sortByRow(sorted, false, floor, among);
+      case 'row-rtl':   return sortByRow(sorted, true, floor, among);
       case 'proximity':  return sortProximity(sorted, floor ? S.startAp[floor.id] : null);
-      case 'row-snake':  return sortSnake(sorted, floor);
-      case 'col-ttb':    return sortByColumn(sorted, false, floor);
-      case 'col-btt':    return sortByColumn(sorted, true, floor);
-      case 'clockwise':  return sortRadial(sorted, true);
-      case 'counter-clockwise': return sortRadial(sorted, false);
-      case 'by-color':   return sortByColorGroup(sorted, _colorOrder);
+      case 'row-snake':  return sortSnake(sorted, floor, among);
+      case 'col-ttb':    return sortByColumn(sorted, false, floor, among);
+      case 'col-btt':    return sortByColumn(sorted, true, floor, among);
+      case 'clockwise':  return sortRadial(sorted, true, among);
+      case 'counter-clockwise': return sortRadial(sorted, false, among);
       case 'manual':     return sortManual(sorted);
     }
     return sorted;
@@ -1545,9 +1595,14 @@
     if (!on) return;
     var id = S.startAp[S.currentFloor];
     var ap = id && S.aps.find(function (a) { return a.id === id; });
+    var byColour = $('arGroupColor').checked;
     $('arStartText').textContent = ap
-      ? 'Starts at ' + ap.name + ' (ringed on the plan) and moves to the nearest unnumbered AP each time.'
-      : 'Auto: starts at the AP nearest the top-left. Click any AP on the plan to start there instead.';
+      ? (byColour
+          ? ap.name + ' (ringed on the plan) starts its colour. The other colours start at their AP nearest the top-left.'
+          : 'Starts at ' + ap.name + ' (ringed on the plan) and moves to the nearest unnumbered AP each time.')
+      : (byColour
+          ? 'Auto: each colour starts at its AP nearest the top-left. Click an AP on the plan to start its colour there instead.'
+          : 'Auto: starts at the AP nearest the top-left. Click any AP on the plan to start there instead.');
     $('arStartReset').hidden = !ap;
   }
 
@@ -1680,6 +1735,18 @@
     $('arManualClearFloor').disabled = !S.currentFloor || !manualOnFloor(S.currentFloor).length;
   }
 
+  /* The checkbox stays on screen in Manual, greyed with the reason, and keeps
+     its tick for when the order changes back. */
+  function updateGroupColorControl() {
+    var manual = isManual();
+    $('arGroupColor').disabled = manual;
+    $('arGroupColorNote').textContent = manual
+      ? 'Not used with Manual: APs are numbered in the order clicked.'
+      : ($('arGroupColor').checked
+          ? 'One colour is numbered completely before the next, each in the order chosen above.'
+          : '');
+  }
+
   /* Number colour group by colour group, in the order the engineer chose.
 
      The sequence is theirs because it mirrors how the work is actually done -
@@ -1691,7 +1758,7 @@
      numbered last: they are the ones nobody marked, and putting them first
      would push the deliberate groups down the sequence.
 
-     Within a group the existing spatial ordering does the work - this changes
+     Within a group the chosen spatial ordering does the work - this changes
      which APs are handed to the numbering pass and in what order, nothing else. */
   /* ── colour sequence panel ──────────────────────────────────────
      Only the colours actually in the project are offered. Showing all ten
@@ -1752,7 +1819,11 @@
 
     // A sequence carried over from another job may name colours this project
     // does not use. Those are dropped rather than shown as phantom rows.
-    _colorOrder = _colorOrder.filter(function (k) { return byKey[k] != null; });
+    // With no project open there is nothing to reconcile against, and the saved
+    // sequence usually arrives then: filtering here emptied it.
+    if (present.length) {
+      _colorOrder = _colorOrder.filter(function (k) { return byKey[k] != null; });
+    }
 
     /* "Added" only means something against an order he actually had. On a
        first run the sequence is empty, so every colour is new and badging all
@@ -1779,15 +1850,16 @@
   function renderColorPanel() {
     var panel = $('arColorPanel');
     if (!panel) return;
-    var on = $('arOrder').value === 'by-color';
+    var on = $('arGroupColor').checked && !isManual();
     panel.hidden = !on;
+    updateGroupColorControl();
     syncNestPanel();
     if (!on) return;
 
     var state = syncColorOrder();
     if (!state.present.length) {
       panel.innerHTML = '<div class="ar-col-note">No AP in this project has a ' +
-        'colour set, so every AP is numbered by the spatial order alone.</div>';
+        'colour set, so every AP is numbered by the order above alone.</div>';
       return;
     }
 
@@ -1841,14 +1913,12 @@
         'order wherever you put it — it also covers any AP never marked ' +
         'at all, because the file stores those the same way. ';
     }
-    note += 'Within a colour, the ordering above decides the sequence.';
-
     panel.innerHTML =
       '<div class="ar-cseq-lab">Number the colours in this order' +
         (state.hadOrder ? '' : ' <span class="ar-cseq-hint">' +
           '— alphabetical to start; drag to reorder</span>') + '</div>' +
       '<div class="ar-cseq">' + rows + '</div>' +
-      '<div class="ar-col-note">' + esc(note) + '</div>';
+      (note ? '<div class="ar-col-note">' + esc(note.trim()) + '</div>' : '');
 
     /* Drag the tag, same gesture as the Quick Walls hotkey slots and from the
        same implementation. Arrow keys move the focused tag for a narrow
@@ -1914,11 +1984,11 @@
     return { keys: keys, groups: groups };
   }
 
-  function sortByColorGroup(aps, colorOrder) {
+  function sortByColorGroup(aps, colorOrder, method, floor) {
     var g = groupByColor(aps, colorOrder);
     var result = [];
     g.keys.forEach(function (k) {
-      var one = sortNearestNeighbor(g.groups[k]);
+      var one = sortAPs(g.groups[k], method, floor, false, aps);
       for (var i = 0; i < one.length; i++) result.push(one[i]);
     });
     return result;
@@ -1949,11 +2019,7 @@
         if (aps[p].id === startId) { picked = p; break; }
       }
     }
-    if (aps.length < 3) {
-      var small = sortNearestNeighbor(aps);
-      if (picked >= 0 && small.length === 2 && small[0].id !== startId) small.reverse();
-      return small;
-    }
+    if (!aps.length) return [];
     var tour = greedyWalk(aps, picked >= 0 ? picked : startCorner(aps));
     tour = twoOpt(tour);
     tour = orOpt(tour);
@@ -2073,11 +2139,9 @@
 
   /* A real snake: rows top to bottom, every other row reversed, so the walk
      turns at the end of a row instead of flying back to the near edge. */
-  function sortSnake(aps, floor) {
+  function sortSnake(aps, floor, among) {
     if (aps.length < 2) return aps.slice();
-    var sp = getSpacingUnits('y', floor);
-    var rows = sp > 0 ? clusterByFixedSpacing(aps, 'y', sp) : clusterByAxis(aps, 'y');
-    rows.sort(function (a, b) { return avg(a, 'y') - avg(b, 'y'); });
+    var rows = bandsOf(aps, 'y', floor, among);
     var result = [];
     rows.forEach(function (row, i) {
       row.sort(function (a, b) { return i % 2 ? b.x - a.x : a.x - b.x; });
@@ -2086,138 +2150,25 @@
     return result;
   }
 
-  function _dist(a, b) {
-    var dx = a.x - b.x, dy = a.y - b.y;
-    return Math.sqrt(dx * dx + dy * dy);
+  /* The rows ('y') or columns ('x') in order, holding only the APs being
+     sorted. They are found from every AP on the floor, so one colour is banded
+     by the lines drawn on the plan and not by the gaps between its own APs. */
+  function bandsOf(aps, axis, floor, among) {
+    var all = among || aps;
+    var sp = getSpacingUnits(axis, floor);
+    var bands = sp > 0 ? clusterByFixedSpacing(all, axis, sp) : clusterByAxis(all, axis);
+    bands.sort(function (a, b) { return avg(a, axis) - avg(b, axis); });
+    if (!among) return bands;
+    var wanted = {};
+    aps.forEach(function (ap) { wanted[ap.id] = 1; });
+    return bands.map(function (band) {
+      return band.filter(function (ap) { return wanted[ap.id]; });
+    }).filter(function (band) { return band.length; });
   }
 
-  /* 2-opt on an open path: uncross the route.
-
-     Reversing the run p[i..j] swaps the edges (i-1,i) and (j,j+1) for
-     (i-1,j) and (i,j+1). Where j is the last stop there is no following
-     edge, so the move is simply "turn the tail around", which is still
-     worth testing - a greedy walk very often ends by doubling back. */
-  function _twoOpt(p) {
-    var n = p.length, changed = false;
-    for (var i = 1; i < n - 1; i++) {
-      for (var j = i + 1; j < n; j++) {
-        var a = p[i - 1], b = p[i], c = p[j];
-        var before, after;
-        if (j + 1 < n) {
-          var d = p[j + 1];
-          before = _dist(a, b) + _dist(c, d);
-          after  = _dist(a, c) + _dist(b, d);
-        } else {
-          before = _dist(a, b);
-          after  = _dist(a, c);
-        }
-        if (after < before - 1e-9) {
-          for (var lo = i, hi = j; lo < hi; lo++, hi--) {
-            var t = p[lo]; p[lo] = p[hi]; p[hi] = t;
-          }
-          changed = true;
-        }
-      }
-    }
-    return changed;
-  }
-
-  /* Or-opt: lift a run of 1-3 stops out and re-insert it where it belongs.
-
-     This is the one that rescues a stranded AP. 2-opt can only reverse a
-     run, so it cannot rescue a single unit the greedy walk visited at the
-     wrong moment; or-opt picks it up and drops it next to its neighbours.
-     Both orientations of the lifted run are tried. */
-  function _orOpt(p) {
-    var n = p.length, changed = false;
-    for (var L = 1; L <= 3; L++) {
-      for (var i = 1; i + L <= n; i++) {
-        var prev = p[i - 1], segFirst = p[i], segLast = p[i + L - 1];
-        var after = i + L;
-        var removed = _dist(prev, segFirst)
-                    + (after < n ? _dist(segLast, p[after]) : 0)
-                    - (after < n ? _dist(prev, p[after]) : 0);
-        if (removed <= 1e-9) continue;          // lifting it saves nothing
-        var seg = p.slice(i, i + L);
-        var rest = p.slice(0, i).concat(p.slice(i + L));
-        var bestGain = 1e-9, bestPos = -1, bestRev = false;
-        for (var k = 1; k <= rest.length; k++) {
-          var A = rest[k - 1], B = (k < rest.length ? rest[k] : null);
-          for (var r = 0; r < 2; r++) {
-            var head = r ? seg[L - 1] : seg[0];
-            var tail = r ? seg[0] : seg[L - 1];
-            var added = _dist(A, head) + (B ? _dist(tail, B) : 0)
-                      - (B ? _dist(A, B) : 0);
-            if (removed - added > bestGain) {
-              bestGain = removed - added; bestPos = k; bestRev = !!r;
-            }
-          }
-        }
-        if (bestPos >= 0) {
-          var put = bestRev ? seg.slice().reverse() : seg;
-          rest.splice.apply(rest, [bestPos, 0].concat(put));
-          for (var q = 0; q < n; q++) p[q] = rest[q];
-          changed = true;
-        }
-      }
-    }
-    return changed;
-  }
-
-  /* Greedy nearest-neighbour is fast and it strands outliers: it takes the
-     closest unvisited AP every time, so the one on the far side of the floor
-     is left until the walk has no choice, and the sequence ends with a long
-     trek back. That gets *more* likely inside a colour group, which is often
-     a handful of APs scattered over a floor rather than a cluster.
-
-     So the greedy walk is a first draft, and these passes clean it up. They
-     run on every proximity ordering, at every size - a five-AP group with one
-     outlier is exactly where the fix matters, and it is far too small for the
-     cost to matter. Only strictly-improving moves are taken, scanned in a
-     fixed order, so the result is reproducible.
-
-     The one guard is at the top end: a floor with hundreds of APs re-sorts on
-     every keystroke, so the number of rounds tightens as the set grows. */
-  function _improvePath(p) {
-    var n = p.length;
-    if (n < 4) return p;
-    var limit = n <= 60 ? 12 : (n <= 200 ? 6 : 3);
-    var rounds = 0, moved = true;
-    while (moved && rounds++ < limit) {
-      var a = _twoOpt(p);
-      var b = _orOpt(p);
-      moved = a || b;
-    }
-    return p;
-  }
-
-  function sortNearestNeighbor(aps) {
+  function sortByRow(aps, reverse, floor, among) {
     if (aps.length < 2) return aps.slice();
-    var remaining = aps.slice();
-    // Deterministic start: the top-left-most AP, so the same project always
-    // numbers the same way.
-    remaining.sort(function (a, b) { return a.y - b.y || a.x - b.x; });
-    var result = [remaining.shift()];
-    while (remaining.length) {
-      var last = result[result.length - 1];
-      var bestIdx = 0;
-      var bestDist = Infinity;
-      for (var i = 0; i < remaining.length; i++) {
-        var dx = remaining[i].x - last.x;
-        var dy = remaining[i].y - last.y;
-        var d = dx * dx + dy * dy;
-        if (d < bestDist) { bestDist = d; bestIdx = i; }
-      }
-      result.push(remaining.splice(bestIdx, 1)[0]);
-    }
-    return _improvePath(result);
-  }
-
-  function sortByRow(aps, reverse, floor) {
-    if (aps.length < 2) return aps.slice();
-    var sp = getSpacingUnits('y', floor);
-    var rows = sp > 0 ? clusterByFixedSpacing(aps, 'y', sp) : clusterByAxis(aps, 'y');
-    rows.sort(function (a, b) { return avg(a, 'y') - avg(b, 'y'); });
+    var rows = bandsOf(aps, 'y', floor, among);
     var result = [];
     rows.forEach(function (row) {
       row.sort(function (a, b) {
@@ -2228,11 +2179,9 @@
     return result;
   }
 
-  function sortByColumn(aps, reverse, floor) {
+  function sortByColumn(aps, reverse, floor, among) {
     if (aps.length < 2) return aps.slice();
-    var sp = getSpacingUnits('x', floor);
-    var cols = sp > 0 ? clusterByFixedSpacing(aps, 'x', sp) : clusterByAxis(aps, 'x');
-    cols.sort(function (a, b) { return avg(a, 'x') - avg(b, 'x'); });
+    var cols = bandsOf(aps, 'x', floor, among);
     var result = [];
     cols.forEach(function (col) {
       col.sort(function (a, b) {
@@ -2243,10 +2192,10 @@
     return result;
   }
 
-  function sortRadial(aps, clockwise) {
+  function sortRadial(aps, clockwise, among) {
     if (aps.length < 2) return aps.slice();
-    var cx = avg(aps, 'x');
-    var cy = avg(aps, 'y');
+    var cx = avg(among || aps, 'x');
+    var cy = avg(among || aps, 'y');
     var withAngle = aps.map(function (a) {
       var dx = a.x - cx;
       var dy = a.y - cy;
@@ -2260,26 +2209,41 @@
     return withAngle.map(function (w) { return w.ap; });
   }
 
+  /* A row is no taller (a column no wider) than half the usual distance from
+     an AP to its nearest neighbour; a taller band is cut at its widest gap.
+
+     The measure has to come from AP spacing. It used to be 2.5 times the median
+     gap along the axis, and inside a real row those gaps are the few pixels by
+     which hand-placed APs miss each other, so one slightly larger miss cut the
+     row in two and numbering started part-way along it. */
   function clusterByAxis(aps, axis) {
     if (aps.length <= 1) return [aps.slice()];
     var sorted = aps.slice().sort(function (a, b) { return a[axis] - b[axis]; });
-    var gaps = [];
-    for (var i = 1; i < sorted.length; i++) {
-      gaps.push(sorted[i][axis] - sorted[i - 1][axis]);
-    }
-    var sortedGaps = gaps.slice().sort(function (a, b) { return a - b; });
-    var median = sortedGaps[Math.floor(sortedGaps.length / 2)];
-    var threshold = Math.max(median * 2.5, 0.001);
+    var nearest = sorted.map(function (a, i) {
+      var best = Infinity;
+      sorted.forEach(function (b, j) {
+        if (i === j) return;
+        var d = (a.x - b.x) * (a.x - b.x) + (a.y - b.y) * (a.y - b.y);
+        if (d < best) best = d;
+      });
+      return Math.sqrt(best);
+    }).sort(function (a, b) { return a - b; });
+    var tallest = Math.max(nearest[Math.floor(nearest.length / 2)] * 0.5, 0.001);
+
     var clusters = [];
-    var current = [sorted[0]];
-    for (var j = 1; j < sorted.length; j++) {
-      if (sorted[j][axis] - sorted[j - 1][axis] > threshold) {
-        clusters.push(current);
-        current = [];
+    (function split(band) {
+      if (band[band.length - 1][axis] - band[0][axis] <= tallest) {
+        clusters.push(band);
+        return;
       }
-      current.push(sorted[j]);
-    }
-    clusters.push(current);
+      var at = 1, widest = -1;
+      for (var i = 1; i < band.length; i++) {
+        var gap = band[i][axis] - band[i - 1][axis];
+        if (gap > widest) { widest = gap; at = i; }
+      }
+      split(band.slice(0, at));
+      split(band.slice(at));
+    })(sorted);
     return clusters;
   }
 
@@ -2346,7 +2310,7 @@
      called. */
   function buildSequence(settings) {
     var seq = [];
-    if (settings.order === 'by-color' && _nesting === 'color') {
+    if (colorMajorFor(settings)) {
       var everyone = [];
       S.floors.forEach(function (floor) {
         getFloorAPs(floor.id).forEach(function (ap) {
@@ -2357,8 +2321,8 @@
       var floorOf = {};
       everyone.forEach(function (x) { floorOf[x.ap.id] = x.floor; });
       g.keys.forEach(function (key) {
-        // Within one colour, walk the floors in their own order, and within a
-        // floor fall back to the spatial ordering rather than inventing one.
+        // Within one colour, walk the floors in their own order, and each
+        // floor in the chosen spatial ordering.
         var byFloor = {};
         g.groups[key].forEach(function (ap) {
           var fid = floorOf[ap.id].id;
@@ -2367,7 +2331,7 @@
         S.floors.forEach(function (floor) {
           var here = byFloor[floor.id];
           if (!here) return;
-          sortNearestNeighbor(here).forEach(function (ap) {
+          sortAPs(here, settings.order, floor, false, getFloorAPs(floor.id)).forEach(function (ap) {
             seq.push({ floor: floor, ap: ap });
           });
         });
@@ -2390,7 +2354,7 @@
       return seq;
     }
     S.floors.forEach(function (floor) {
-      sortAPs(getFloorAPs(floor.id), settings.order, floor).forEach(function (ap) {
+      sortAPs(getFloorAPs(floor.id), settings.order, floor, settings.groupColor).forEach(function (ap) {
         seq.push({ floor: floor, ap: ap });
       });
     });
@@ -2405,7 +2369,7 @@
 
     // One pass, one counter, whatever the traversal was.
     var seq = buildSequence(settings);
-    var colorMajor = settings.order === 'by-color' && _nesting === 'color';
+    var colorMajor = colorMajorFor(settings);
     var numbered = {};
     var byFloorItems = {};
     var lastFloorId = null;
@@ -2414,8 +2378,7 @@
          floor until it is done. Colour-major leaves and comes back, so the
          two are mutually exclusive and the UI forces continuous there - this
          guard is the same rule stated where the counter actually lives. */
-      if (_scope === 'perFloor' && !(settings.order === 'by-color' && _nesting === 'color')
-          && step.floor.id !== lastFloorId) {
+      if (_scope === 'perFloor' && !colorMajor && step.floor.id !== lastFloorId) {
         num = start;
       }
       lastFloorId = step.floor.id;
@@ -2575,7 +2538,7 @@
     var pickStart = settings.order === 'proximity';
     renderGuideLines(box, floor, settings.order);
     var floorAPs = getFloorAPs(S.currentFloor);
-    var sorted = sortAPs(floorAPs, settings.order, floor);
+    var sorted = sortAPs(floorAPs, settings.order, floor, settings.groupColor);
     S.sorted = sorted;
 
     // Manual mode still draws the APs nobody has clicked yet — you cannot pick
@@ -2912,12 +2875,13 @@
   /* Ekahau names a newly placed AP "Simulated AP-47". Only that word is
      matched: a bare "AP-001" is exactly what the default pattern writes, so a
      generic-name test would flag every AP that was labelled correctly. A floor
-     that is not being renamed is left out - leaving it alone was chosen. */
+     left out under Floors to rename is reported too, and says so: skipping it
+     as "chosen" left a floor unnumbered with nothing on screen saying why. */
   var STILL_SIMULATED_RE = /^\s*simulated\b/i;
 
   function stillSimulated(items) {
     return (items || []).filter(function (it) {
-      return !it.kept && STILL_SIMULATED_RE.test(it.newName || '');
+      return STILL_SIMULATED_RE.test(it.newName || '');
     });
   }
 
@@ -2925,12 +2889,12 @@
     var order = [], by = {};
     stillSimulated(items).forEach(function (it) {
       var key = it.floorId || '__unplaced';
-      if (!by[key]) { by[key] = []; order.push(key); }
-      by[key].push(it.newName);
+      if (!by[key]) { by[key] = { names: [], leftOut: !!it.kept }; order.push(key); }
+      by[key].names.push(it.newName);
     });
     return order.map(function (key) {
       return { floorId: key, name: key === '__unplaced' ? 'Unplaced' : (floorName(key) || 'Unnamed'),
-               names: by[key] };
+               names: by[key].names, leftOut: by[key].leftOut };
     });
   }
 
@@ -2947,10 +2911,15 @@
     warn.innerHTML = '<b>' + total + ' access point' + (total === 1 ? ' is' : 's are')
       + ' still named “Simulated”</b> — Ekahau’s placeholder name. '
       + 'If one was missed, number it; if they are meant to stay as they are, nothing needs doing.'
+      + (groups.some(function (g) { return g.leftOut; })
+         ? ' A floor marked “not being renamed” is left out under <b>Floors to rename</b>; '
+           + 'press <b>Whole project</b> there to include it.'
+         : '')
       + '<div class="ar-sim-list">' + groups.map(function (g) {
         return '<div class="ar-sim-floor"><button type="button" class="ar-sim-jump" '
           + 'data-action="call" data-fn="arShowFloor" data-arg="' + escAttr(g.floorId) + '" '
           + 'title="Show this floor">' + esc(g.name) + ' (' + g.names.length + ')</button> '
+          + (g.leftOut ? '<b>not being renamed</b> ' : '')
           + '<span class="ar-sim-names">' + g.names.map(esc).join(', ') + '</span></div>';
       }).join('') + '</div>';
     warn.hidden = false;
@@ -2981,7 +2950,8 @@
   function simulatedConfirmText(groups) {
     var total = groups.reduce(function (n, g) { return n + g.names.length; }, 0);
     var lines = groups.map(function (g) {
-      return g.name + ' (' + g.names.length + ')' + (total <= 12 ? ': ' + g.names.join(', ') : '');
+      return g.name + ' (' + g.names.length + ')'
+        + (g.leftOut ? ' — not being renamed (Floors to rename)' : '') + (total <= 12 ? ': ' + g.names.join(', ') : '');
     });
     return total + ' access point' + (total === 1 ? ' is' : 's are') + ' still named “Simulated”:\n\n'
       + lines.join('\n') + '\n\nDid you mean to leave ' + (total === 1 ? 'it' : 'them')
@@ -3042,6 +3012,15 @@
   };
 
   /* ── control listeners ─────────────────────────────────────────── */
+  $('arGroupColor').addEventListener('change', function () {
+    if (syncScopeLock()) {
+      toast('Numbering set to Continuous — colour-through-building is one continuous sequence', 'info');
+    } else {
+      updateAll();
+    }
+  });
+  $('arOrder').addEventListener('change', syncScopeLock);
+
   ['arOrder', 'arPrefix', 'arSep', 'arStart', 'arDigits',
    'arSepStructured',
    'arMacAddr', 'arMacFormat', 'arMacOctets', 'arMacCase', 'arMacPrefix',

@@ -46,8 +46,7 @@ function whole(from) {
   return source.slice(a, b);
 }
 
-eval(slice('  function sortProximity(aps, startId) {', '  function sortSnake(aps, floor)'));
-eval(slice('  function _dist(a, b) {', '  function sortByRow(aps, reverse'));
+eval(slice('  function sortProximity(aps, startId) {', '  function sortSnake('));
 
 const failures = [];
 function check(what, cond) { if (!cond) failures.push(what); }
@@ -58,7 +57,7 @@ function done() {
 function names(p) { return p.map(a => a.id).join(''); }
 function len(p) {
   let t = 0;
-  for (let i = 1; i < p.length; i++) t += _dist(p[i - 1], p[i]);
+  for (let i = 1; i < p.length; i++) t += dist(p[i - 1], p[i]);
   return t;
 }
 """

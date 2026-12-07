@@ -88,7 +88,8 @@ eval(load([
 var SEPARATOR_CANDIDATES = ['-', '_', '.', ' '];
 var COUNTER_RE = /^(.*?)(\d+)$/;
 var MIN_VISIBLE_SEGMENTS = 3;
-eval(load(['  function floorTokens(', '  function tokensAreFloorNumbers(']));
+eval(load(['  function floorTokens(', '  function tokensAreFloorNumbers(',
+  '  function loneFloorColumn(']));
 
 S.floors = [{ id: 'fl-a', name: 'Level One', num: 1 }, { id: 'fl-b', name: 'Level Two', num: 2 }];
 const tokenFor = TOKENS;
@@ -133,6 +134,45 @@ console.log(JSON.stringify({ names: out, types: _segments.map(function (s) { ret
         self.assertEqual(got["names"]["new-1"]["now"], "ZED-BX-02-AP04", got)
 
 
+@unittest.skipUnless(shutil.which("node"), "node is not installed")
+class AFloorAddedToALabelledProjectTests(unittest.TestCase):
+    """One floor is labelled and the next still carries Ekahau's names."""
+
+    PROBE = AnAdoptedSchemeReproducesTheNamesTests.PROBE.split("S.floors = [")[0] + r"""
+S.floors = [{ id: 'fl-a', name: 'Level One', num: 1 }, { id: 'fl-b', name: 'Level Two', num: 2 }];
+S.aps = [];
+for (let k = 1; k <= 3; k++) {
+  S.aps.push({ id: 'old-' + k, floorPlanId: 'fl-a', name: NAMER, _k: k });
+  S.aps.push({ id: 'new-' + k, floorPlanId: 'fl-b', name: 'Simulated AP-' + (46 + k), _k: k });
+}
+adoptProjectScheme();
+const out = {};
+S.aps.forEach(function (ap) {
+  const floor = S.floors.find(function (f) { return f.id === ap.floorPlanId; });
+  out[ap.id] = { was: ap.name, now: buildStructuredName(floor, ap._k, ap) };
+});
+console.log(JSON.stringify(out));
+"""
+
+    def _names(self, namer):
+        got = run_node(self.PROBE.replace("NAMER", namer))
+        for k in (1, 2, 3):
+            self.assertEqual(got["old-%d" % k]["now"], got["old-%d" % k]["was"], got)
+        return [got["new-%d" % k]["now"] for k in (1, 2, 3)]
+
+    def test_the_new_floor_gets_its_own_floor_number(self):
+        self.assertEqual(self._names("'ZED-BX-01-AP00' + k"),
+                         ["ZED-BX-02-AP001", "ZED-BX-02-AP002", "ZED-BX-02-AP003"])
+
+    def test_two_parts_matching_the_floor_number_are_left_as_text(self):
+        self.assertEqual(self._names("'ZED-01-01-AP00' + k")[0], "ZED-01-01-AP001")
+
+    def test_nothing_is_read_out_of_a_simulated_name(self):
+        for namer, want in (("(k % 2 ? 'STE101' : 'STE100') + '-ZED-AP00' + k", "STE101-ZED-AP001"),
+                            ("'ZED-' + (k % 2 ? 'STE101' : 'STE100') + '-AP00' + k", "ZED-STE101-AP001")):
+            self.assertEqual(self._names(namer)[0], want)
+
+
 MANUAL_HARNESS = r"""
 var S = { floors: [{ id: 'fl-a', name: 'One' }, { id: 'fl-b', name: 'Two' }],
           aps: [
@@ -157,7 +197,7 @@ eval(load([
   '  function floorIncluded(', '  function getFloorAPs(', '  function sortAPs(',
   '  function sortManual(', '  function padNum(', '  function generateName(',
   '  function getStartNum(', '  function buildSequence(', '  function generatePreview(',
-  '  function manualIndex(', '  function manualSnapshot(',
+  '  function colorMajorFor(', '  function manualIndex(', '  function manualSnapshot(',
 ]));
 eval(load(['  window.arManualClick = function', '  window.arManualUndo = function',
   '  window.arManualClear = function', '  window.arManualClearFloor = function']));
@@ -350,7 +390,21 @@ const items = [row('fl-a', 'Simulated AP-47'), row('fl-a', 'simulated ap48'),
                row('fl-b', 'Simulated AP-9', { kept: true })];
 console.log(JSON.stringify(stillSimulated(items).map(function (i) { return i.newName; })));
 """)
-        self.assertEqual(got, ["Simulated AP-47", "simulated ap48"])
+        self.assertEqual(got, ["Simulated AP-47", "simulated ap48", "Simulated AP-9"])
+
+    def test_a_floor_left_out_is_listed_and_says_why(self):
+        got = self._run(r"""
+const items = [row('fl-a', 'Simulated AP-47'), row('fl-b', 'Simulated AP-9', { kept: true })];
+renderSimulatedWarn(items);
+console.log(JSON.stringify({ html: WARN.innerHTML,
+                             ask: simulatedConfirmText(stillSimulatedByFloor(items)) }));
+""")
+        one, two = got["html"].split('class="ar-sim-floor"')[1:]
+        self.assertNotIn("not being renamed", one)
+        self.assertIn("not being renamed", two)
+        self.assertIn("Whole project", got["html"])
+        self.assertIn("Two (1) — not being renamed (Floors to rename)", got["ask"])
+        self.assertNotIn("One (1) —", got["ask"])
 
     def test_the_warning_lists_every_one_by_floor(self):
         got = self._run(r"""
@@ -487,7 +541,7 @@ var _nesting = 'floor', _colorOrder = [], _scope = 'all';
 var MIN_SPACING_PX = Number(src.match(/var MIN_SPACING_PX = (\d+);/)[1]);
 eval(load([
   '  function getFloorAPs(', '  function spacingPx(', '  function getSpacingUnits(', '  function sortAPs(',
-  '  function sortByRow(', '  function clusterByAxis(', '  function clusterByFixedSpacing(',
+  '  function sortByRow(', '  function bandsOf(', '  function colorMajorFor(', '  function clusterByAxis(', '  function clusterByFixedSpacing(',
   '  function avg(', '  function buildSequence(',
 ]));
 function floorTwo() {
