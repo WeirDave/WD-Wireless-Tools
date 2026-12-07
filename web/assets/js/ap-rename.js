@@ -2079,8 +2079,9 @@
           var before = dist(t[i - 1], t[i]) + dist(t[k], t[k + 1]);
           var after = dist(t[i - 1], t[k]) + dist(t[i], t[k + 1]);
           if (after < before - 1e-9) {
-            var seg = t.slice(i, k + 1).reverse();
-            t = t.slice(0, i).concat(seg, t.slice(k + 1));
+            for (var lo = i, hi = k; lo < hi; lo++, hi--) {
+              var held = t[lo]; t[lo] = t[hi]; t[hi] = held;
+            }
             improved = true;
           }
         }
@@ -2099,27 +2100,36 @@
       for (var len = 1; len <= 3 && !improved; len++) {
         // i starts at 1: the first AP is the chosen corner and stays put.
         for (var i = 1; i + len <= t.length && !improved; i++) {
-          var seg = t.slice(i, i + len);
-          var rest = t.slice(0, i).concat(t.slice(i + len));
-          if (!rest.length) continue;
+          var first = t[i], last = t[i + len - 1], after = t[i + len];
           // Taking the run out closes the gap it leaves behind. Links inside
           // the run survive the move, so they cancel and are left out.
-          var saved = 0;
-          if (i > 0) saved += dist(t[i - 1], seg[0]);
-          if (i + len < t.length) saved += dist(seg[len - 1], t[i + len]);
-          if (i > 0 && i + len < t.length) saved -= dist(t[i - 1], t[i + len]);
+          var saved = dist(t[i - 1], first);
+          if (after) {
+            saved += dist(last, after);
+            saved -= dist(t[i - 1], after);
+          }
+          // A lone AP costs something wherever it goes back in.
+          if (len === 1 && saved <= 1e-9) continue;
 
+          /* The route without the run is read through `t` rather than copied:
+             copying it for every run made 300 APs too slow to redraw on each
+             keystroke. */
+          var left = t.length - len;
           var bestGain = 1e-9, bestAt = -1, bestRev = false;
-          for (var j = 1; j <= rest.length; j++) {
-            for (var rev = 0; rev < 2; rev++) {
-              var piece = rev ? seg.slice().reverse() : seg;
-              var gain = saved - spliceCost(rest, j, piece);
-              if (gain > bestGain) { bestGain = gain; bestAt = j; bestRev = !!rev; }
+          for (var j = 1; j <= left; j++) {
+            var prev = t[j - 1 < i ? j - 1 : j - 1 + len];
+            var next = j < left ? t[j < i ? j : j + len] : null;
+            var gain = saved - spliceCost(prev, next, first, last);
+            if (gain > bestGain) { bestGain = gain; bestAt = j; bestRev = false; }
+            if (len > 1) {
+              gain = saved - spliceCost(prev, next, last, first);
+              if (gain > bestGain) { bestGain = gain; bestAt = j; bestRev = true; }
             }
           }
           if (bestAt >= 0) {
-            var moved = bestRev ? seg.slice().reverse() : seg;
-            t = rest.slice(0, bestAt).concat(moved, rest.slice(bestAt));
+            var moved = t.splice(i, len);
+            if (bestRev) moved.reverse();
+            t.splice.apply(t, [bestAt, 0].concat(moved));
             improved = true;
           }
         }
@@ -2128,12 +2138,13 @@
     return t;
   }
 
-  // What it costs to open `rest` at j and drop `piece` in.
-  function spliceCost(rest, j, piece) {
-    var prev = rest[j - 1], next = rest[j], add = 0;
-    if (prev) add += dist(prev, piece[0]);
-    if (next) add += dist(piece[piece.length - 1], next);
-    if (prev && next) add -= dist(prev, next);
+  // What it costs to drop a run, entered at `head`, between two APs.
+  function spliceCost(prev, next, head, tail) {
+    var add = dist(prev, head);
+    if (next) {
+      add += dist(tail, next);
+      add -= dist(prev, next);
+    }
     return add;
   }
 
