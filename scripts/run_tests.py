@@ -297,6 +297,18 @@ def run_all(modules: list[str], jobs: int, verbose: bool,
     active = {"n": 0}
     results: list[Result] = []
 
+    def say(text: str) -> None:
+        """Print to the log whatever the console's encoding is. A Windows
+        runner's is cp1252, and a failing module's output holding a character
+        it lacks killed the worker thread mid-retry: the retry never ran and
+        the module was reported as never run."""
+        try:
+            print(text, file=out, flush=True)
+        except UnicodeEncodeError:
+            encoding = getattr(out, "encoding", None) or "ascii"
+            print(text.encode(encoding, "backslashreplace").decode(encoding),
+                  file=out, flush=True)
+
     def take() -> str | None:
         """The next module this worker may start. A browser module waits
         while the first browser module is still running, and after that
@@ -328,11 +340,11 @@ def run_all(modules: list[str], jobs: int, verbose: bool,
             results.append(res)
             state = "ok  " if res.ok else "FAIL"
             skipped = f", {res.skipped} skipped" if res.skipped else ""
-            print(f"{state} {res.module}  ({res.ran} tests{skipped}, "
-                  f"{res.seconds:.1f}s)", file=out, flush=True)
+            say(f"{state} {res.module}  ({res.ran} tests{skipped}, "
+                f"{res.seconds:.1f}s)")
             if verbose or not res.ok:
                 shown = res.output if verbose else without_access_log(res.output)
-                print(shown.rstrip(), file=out, flush=True)
+                say(shown.rstrip())
 
     with tempfile.TemporaryDirectory(prefix="wd-tests-userdir-") as users:
         def worker():
@@ -355,17 +367,15 @@ def run_all(modules: list[str], jobs: int, verbose: bool,
                         # Once, and said out loud: the first attempt's output
                         # stays in the log so the flake is counted, not hidden.
                         with lock:
-                            print(f"RETRY {m}: the browser went away mid-run, "
-                                  f"nothing else failed; running it once more",
-                                  file=out, flush=True)
-                            print(without_access_log(res.output).rstrip()[-3000:],
-                                  file=out, flush=True)
+                            say(f"RETRY {m}: the browser went away mid-run, "
+                                f"nothing else failed; running it once more")
+                            say(without_access_log(res.output).rstrip()[-3000:])
                         res = run_module(m, Path(users), verbose, timeout, root,
                                          detail, attempt=2)
                         if res.ok:
                             with lock:
-                                print(f"{m} passed on its second attempt; the first "
-                                      f"lost its browser", file=out, flush=True)
+                                say(f"{m} passed on its second attempt; the first "
+                                    f"lost its browser")
                     report(res)
                 finally:
                     with lock:
