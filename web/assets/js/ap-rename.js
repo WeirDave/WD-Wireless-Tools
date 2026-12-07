@@ -300,6 +300,9 @@
       return seg.byFloor[ap.floorPlanId];
     }
     var name = (ap && ap.name) || '';
+    /* Ekahau's placeholder holds nothing of the scheme: splitting
+       "Simulated AP-47" wrote "Simulated AP" or "47" into the new name. */
+    if (/^\s*simulated\b/i.test(name)) return seg.sample || '';
     var parts = name.split(seg.sep || '-');
     var i = seg.index || 0;
     if (i < parts.length && parts[i]) return parts[i];
@@ -592,8 +595,13 @@
     }
 
     read.floorKept = false;
+    var loneFloorAt = loneFloorColumn(read);
+    read.loneFloor = loneFloorAt >= 0;
     _segments = read.segments.map(function (seg, i) {
-      if (seg.type === 'text')    return { type: 'text', value: seg.value };
+      if (seg.type === 'text') {
+        return i === loneFloorAt ? { type: 'floor', value: '' }
+                                 : { type: 'text', value: seg.value };
+      }
       if (seg.type === 'floor') {
         /* Floor rebuilds the token from the storey number, two digits. That
            reproduces the names only when the column already holds exactly
@@ -640,6 +648,22 @@
       if (out[ap.floorPlanId] == null) out[ap.floorPlanId] = bits[i];
     });
     return out;
+  }
+
+  /* Only one floor labelled, in a project with more: nothing differs between
+     floors, so the floor column read as fixed text and every other floor was
+     given the labelled floor's number. A single fixed part equal to that
+     floor's number is the floor. Two (building 01, floor 01) cannot be told
+     apart and stay text. The labelled floor's names are the same either way. */
+  function loneFloorColumn(read) {
+    if (S.floors.length < 2) return -1;
+    var found = [];
+    read.segments.forEach(function (seg, i) {
+      if (seg.type !== 'text') return;
+      var tokens = floorTokens(read, i);
+      if (Object.keys(tokens).length === 1 && tokensAreFloorNumbers(tokens)) found.push(i);
+    });
+    return found.length === 1 ? found[0] : -1;
   }
 
   function tokensAreFloorNumbers(tokens) {
@@ -696,7 +720,10 @@
     var from = all
       ? 'all ' + read.matched + ' AP' + (read.matched === 1 ? '' : 's')
       : read.matched + ' of ' + read.total + ' APs';
-    var floorNote = read.floors > 1
+    var floorNote = read.loneFloor
+      ? ' Only one floor is named this way. The part that matches its floor '
+        + 'number is set to Floor.'
+      : read.floors > 1
       ? (read.floorKept
           ? ' The segment that changes between floors is not the floor number, '
             + 'so each floor keeps the one it has.'

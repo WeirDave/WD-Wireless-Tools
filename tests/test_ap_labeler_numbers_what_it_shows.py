@@ -88,7 +88,8 @@ eval(load([
 var SEPARATOR_CANDIDATES = ['-', '_', '.', ' '];
 var COUNTER_RE = /^(.*?)(\d+)$/;
 var MIN_VISIBLE_SEGMENTS = 3;
-eval(load(['  function floorTokens(', '  function tokensAreFloorNumbers(']));
+eval(load(['  function floorTokens(', '  function tokensAreFloorNumbers(',
+  '  function loneFloorColumn(']));
 
 S.floors = [{ id: 'fl-a', name: 'Level One', num: 1 }, { id: 'fl-b', name: 'Level Two', num: 2 }];
 const tokenFor = TOKENS;
@@ -131,6 +132,45 @@ console.log(JSON.stringify({ names: out, types: _segments.map(function (s) { ret
             if ap_id != "new-1":
                 self.assertEqual(row["now"], row["was"], got)
         self.assertEqual(got["names"]["new-1"]["now"], "ZED-BX-02-AP04", got)
+
+
+@unittest.skipUnless(shutil.which("node"), "node is not installed")
+class AFloorAddedToALabelledProjectTests(unittest.TestCase):
+    """One floor is labelled and the next still carries Ekahau's names."""
+
+    PROBE = AnAdoptedSchemeReproducesTheNamesTests.PROBE.split("S.floors = [")[0] + r"""
+S.floors = [{ id: 'fl-a', name: 'Level One', num: 1 }, { id: 'fl-b', name: 'Level Two', num: 2 }];
+S.aps = [];
+for (let k = 1; k <= 3; k++) {
+  S.aps.push({ id: 'old-' + k, floorPlanId: 'fl-a', name: NAMER, _k: k });
+  S.aps.push({ id: 'new-' + k, floorPlanId: 'fl-b', name: 'Simulated AP-' + (46 + k), _k: k });
+}
+adoptProjectScheme();
+const out = {};
+S.aps.forEach(function (ap) {
+  const floor = S.floors.find(function (f) { return f.id === ap.floorPlanId; });
+  out[ap.id] = { was: ap.name, now: buildStructuredName(floor, ap._k, ap) };
+});
+console.log(JSON.stringify(out));
+"""
+
+    def _names(self, namer):
+        got = run_node(self.PROBE.replace("NAMER", namer))
+        for k in (1, 2, 3):
+            self.assertEqual(got["old-%d" % k]["now"], got["old-%d" % k]["was"], got)
+        return [got["new-%d" % k]["now"] for k in (1, 2, 3)]
+
+    def test_the_new_floor_gets_its_own_floor_number(self):
+        self.assertEqual(self._names("'ZED-BX-01-AP00' + k"),
+                         ["ZED-BX-02-AP001", "ZED-BX-02-AP002", "ZED-BX-02-AP003"])
+
+    def test_two_parts_matching_the_floor_number_are_left_as_text(self):
+        self.assertEqual(self._names("'ZED-01-01-AP00' + k")[0], "ZED-01-01-AP001")
+
+    def test_nothing_is_read_out_of_a_simulated_name(self):
+        for namer, want in (("(k % 2 ? 'STE101' : 'STE100') + '-ZED-AP00' + k", "STE101-ZED-AP001"),
+                            ("'ZED-' + (k % 2 ? 'STE101' : 'STE100') + '-AP00' + k", "ZED-STE101-AP001")):
+            self.assertEqual(self._names(namer)[0], want)
 
 
 MANUAL_HARNESS = r"""
