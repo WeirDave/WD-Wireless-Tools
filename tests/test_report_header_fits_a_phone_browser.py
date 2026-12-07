@@ -169,20 +169,30 @@ def _make(kind, binary):
                 time.sleep(0.1)
             raise AssertionError("%s: %s" % (kind, what))
 
-        def _frame(self, width, path):
-            """Switch into the frame, `width` wide, showing `path`."""
+        def _frame(self, width, path, ready):
+            """Switch into a frame `width` wide showing `path`, once `ready` is true there.
+
+            A different page always gets a new frame, and `ready` is a fact only
+            that page makes true. Reusing one frame and waiting for
+            ``readyState`` raced: the page being left still answers "complete"
+            and still has a project chip, so the script ran while the frame
+            was navigating and Firefox answered ``None``.
+            """
             d = self.driver
+            url = self.base + path
             d.switch_to.default_content()
-            d.execute_script(FRAME_JS, width, self.base + path)
+            d.execute_script("var f = document.getElementById('phone');"
+                             "if (f && f.getAttribute('src') !== arguments[0]) f.remove();", url)
+            d.execute_script(FRAME_JS, width, url)
             d.switch_to.frame(d.find_element("id", "phone"))
-            self._wait_for(d, "return document.readyState === 'complete'", "%s did not load" % path)
+            self._wait_for(d, "return document.readyState === 'complete' && (function () { %s })();" % ready,
+                           "%s did not load" % path)
             return d
 
         def _report(self, width):
             """Report, with the project dropped on it, in a frame `width` wide."""
-            d = self._frame(width, "/report.html")
+            d = self._frame(width, "/report.html", "return typeof window.selectReport === 'function';")
             if not d.execute_script("return !!document.querySelector('.report-workspace.active')"):
-                self._wait_for(d, "return typeof window.selectReport === 'function'", "report did not load")
                 d.set_script_timeout(60)
                 d.execute_async_script(DROP_JS, self.b64, "Sample.esx")
                 self._wait_for(d, "var c = document.querySelector('.report-wiz-topbar .wd-project-chip.has-project');"
@@ -281,9 +291,8 @@ def _make(kind, binary):
             for page in OTHER_PAGES:
                 for width in PHONES:
                     with self.subTest(page=page, width=width):
-                        d = self._frame(width, "/%s.html" % page)
-                        self._wait_for(d, "return !!document.querySelector('.wd-project-chip.has-project')",
-                                       "%s never showed the chip" % page)
+                        d = self._frame(width, "/%s.html" % page,
+                                        "return !!document.querySelector('.wd-project-chip.has-project');")
                         m = d.execute_script(
                             "var de = document.documentElement; return [de.scrollWidth, de.clientWidth, innerWidth];")
                         self.assertEqual(m[2], width, "the frame is not %dpx wide" % width)
