@@ -2939,12 +2939,13 @@
   /* Ekahau names a newly placed AP "Simulated AP-47". Only that word is
      matched: a bare "AP-001" is exactly what the default pattern writes, so a
      generic-name test would flag every AP that was labelled correctly. A floor
-     that is not being renamed is left out - leaving it alone was chosen. */
+     left out under Floors to rename is reported too, and says so: skipping it
+     as "chosen" left a floor unnumbered with nothing on screen saying why. */
   var STILL_SIMULATED_RE = /^\s*simulated\b/i;
 
   function stillSimulated(items) {
     return (items || []).filter(function (it) {
-      return !it.kept && STILL_SIMULATED_RE.test(it.newName || '');
+      return STILL_SIMULATED_RE.test(it.newName || '');
     });
   }
 
@@ -2952,12 +2953,12 @@
     var order = [], by = {};
     stillSimulated(items).forEach(function (it) {
       var key = it.floorId || '__unplaced';
-      if (!by[key]) { by[key] = []; order.push(key); }
-      by[key].push(it.newName);
+      if (!by[key]) { by[key] = { names: [], leftOut: !!it.kept }; order.push(key); }
+      by[key].names.push(it.newName);
     });
     return order.map(function (key) {
       return { floorId: key, name: key === '__unplaced' ? 'Unplaced' : (floorName(key) || 'Unnamed'),
-               names: by[key] };
+               names: by[key].names, leftOut: by[key].leftOut };
     });
   }
 
@@ -2974,10 +2975,15 @@
     warn.innerHTML = '<b>' + total + ' access point' + (total === 1 ? ' is' : 's are')
       + ' still named “Simulated”</b> — Ekahau’s placeholder name. '
       + 'If one was missed, number it; if they are meant to stay as they are, nothing needs doing.'
+      + (groups.some(function (g) { return g.leftOut; })
+         ? ' A floor marked “not being renamed” is left out under <b>Floors to rename</b>; '
+           + 'press <b>Whole project</b> there to include it.'
+         : '')
       + '<div class="ar-sim-list">' + groups.map(function (g) {
         return '<div class="ar-sim-floor"><button type="button" class="ar-sim-jump" '
           + 'data-action="call" data-fn="arShowFloor" data-arg="' + escAttr(g.floorId) + '" '
           + 'title="Show this floor">' + esc(g.name) + ' (' + g.names.length + ')</button> '
+          + (g.leftOut ? '<b>not being renamed</b> ' : '')
           + '<span class="ar-sim-names">' + g.names.map(esc).join(', ') + '</span></div>';
       }).join('') + '</div>';
     warn.hidden = false;
@@ -3008,7 +3014,8 @@
   function simulatedConfirmText(groups) {
     var total = groups.reduce(function (n, g) { return n + g.names.length; }, 0);
     var lines = groups.map(function (g) {
-      return g.name + ' (' + g.names.length + ')' + (total <= 12 ? ': ' + g.names.join(', ') : '');
+      return g.name + ' (' + g.names.length + ')'
+        + (g.leftOut ? ' — not being renamed (Floors to rename)' : '') + (total <= 12 ? ': ' + g.names.join(', ') : '');
     });
     return total + ' access point' + (total === 1 ? ' is' : 's are') + ' still named “Simulated”:\n\n'
       + lines.join('\n') + '\n\nDid you mean to leave ' + (total === 1 ? 'it' : 'them')

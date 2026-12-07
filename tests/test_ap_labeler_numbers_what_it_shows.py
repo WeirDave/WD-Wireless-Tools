@@ -390,7 +390,21 @@ const items = [row('fl-a', 'Simulated AP-47'), row('fl-a', 'simulated ap48'),
                row('fl-b', 'Simulated AP-9', { kept: true })];
 console.log(JSON.stringify(stillSimulated(items).map(function (i) { return i.newName; })));
 """)
-        self.assertEqual(got, ["Simulated AP-47", "simulated ap48"])
+        self.assertEqual(got, ["Simulated AP-47", "simulated ap48", "Simulated AP-9"])
+
+    def test_a_floor_left_out_is_listed_and_says_why(self):
+        got = self._run(r"""
+const items = [row('fl-a', 'Simulated AP-47'), row('fl-b', 'Simulated AP-9', { kept: true })];
+renderSimulatedWarn(items);
+console.log(JSON.stringify({ html: WARN.innerHTML,
+                             ask: simulatedConfirmText(stillSimulatedByFloor(items)) }));
+""")
+        one, two = got["html"].split('class="ar-sim-floor"')[1:]
+        self.assertNotIn("not being renamed", one)
+        self.assertIn("not being renamed", two)
+        self.assertIn("Whole project", got["html"])
+        self.assertIn("Two (1) — not being renamed (Floors to rename)", got["ask"])
+        self.assertNotIn("One (1) —", got["ask"])
 
     def test_the_warning_lists_every_one_by_floor(self):
         got = self._run(r"""
