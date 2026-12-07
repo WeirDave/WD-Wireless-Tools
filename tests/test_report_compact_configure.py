@@ -187,18 +187,41 @@ class ASetUpReportIsBrief(ReportCase):
           });
         """.replace('WITH_LAYOUT', json.dumps(WITH_LAYOUT)))
 
-    def test_the_one_line_says_what_is_on_and_follows_a_change(self):
+    def test_the_one_line_says_what_is_on_and_shows_all_of_it(self):
         self.run_block(SETUP + r"""
           open();
           draw('location', { location: {} }, true);
-          // The stub keeps no live nodes, so the brief is read from where the
-          // page writes it.
+          // The stub DOM holds no live nodes, so give the summary the rows a
+          // browser would: a long label, a ticked box, an unticked one, and a
+          // dropdown. The line has to carry every one that is on, in full.
+          const long = 'Add the column grid reference to each label on the floor plan sheets';
+          const rowOf = (label, cb, sel) => ({
+            querySelector(q) {
+              if (q === '.rep-check-label') return { textContent: label };
+              if (q === 'input[type="checkbox"][data-opt-id]') return cb || null;
+              if (q === 'select[data-opt-id]') return sel || null;
+              return null;
+            } });
+          const rows = [
+            rowOf('Cover page notes', { checked: true, disabled: false }),
+            rowOf('Not ticked', { checked: false, disabled: false }),
+            rowOf(long, { checked: true, disabled: false }),
+            rowOf('Measurement units', null, { selectedIndex: 0,
+              options: [{ textContent: 'Feet \u2014 the default' }] }),
+          ];
+          document.querySelectorAll = sel => sel.indexOf('data-opt-row') >= 0 ? rows : [];
           const brief = mkEl('span');
-          selectors['#compactBrief'] = brief;
           els.compactBrief = brief;
           E('renderOptsOnSummary()');
-          check('a line was written: ' + brief.textContent, brief.textContent.length > 0);
-          eq('it is also the tooltip', brief.attrs.title, brief.textContent);
+          const listed = (els.optsOnSummary.innerHTML.match(/<li>([^<]*)<\/li>/g) || [])
+            .map(li => li.replace(/<\/?li>/g, ''));
+          eq('the chosen list', listed, ['Cover page notes', long, 'Measurement units: Feet']);
+          // The same items, whole: nothing cut off, no ellipsis standing in
+          // for the rest.
+          eq('every chosen item is in the line', brief.textContent, listed.join(' \u00b7 '));
+          check('the long label is whole', brief.textContent.indexOf(long) >= 0);
+          check('no ellipsis', brief.textContent.indexOf('\u2026') < 0 && brief.textContent.indexOf('...') < 0);
+          check('no tooltip standing in for the text', !('title' in brief.attrs));
         """)
 
     def test_edit_options_unfolds_and_done_folds_again(self):

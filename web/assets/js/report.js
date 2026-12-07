@@ -3628,7 +3628,6 @@
     if (brief) {
       var line = items.length ? items.join(' \u00b7 ') : 'The report pages only';
       brief.textContent = line;
-      brief.setAttribute('title', line);
     }
   }
 
