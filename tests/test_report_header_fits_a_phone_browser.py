@@ -21,9 +21,12 @@ with a very long file name:
 * every other tool page that carries the same project chip still has no
   sideways scroll at 390px. Their own headers are not changed here.
 
-Widths are the *layout viewport* (``innerWidth``), so a classic scrollbar,
-which headless Chrome and Firefox draw, narrows ``clientWidth`` and makes the
-check stricter, not looser.
+The page is shown in an iframe of the width under test, not in a resized
+window: Chrome and Edge on Windows will not make a window narrower than about
+500px, so a window-size test measured a 500px page and passed at "360px". Each
+measurement asserts that the frame's ``innerWidth`` really is the width asked
+for. A classic scrollbar inside the frame narrows ``clientWidth``, so the check
+is stricter, not looser.
 """
 from __future__ import annotations
 
@@ -116,14 +119,19 @@ document.querySelectorAll('.report-wiz-topbar .theme-toggle').forEach(function (
 """
 
 
-def _fit(driver, width, height=800):
-    """Make the layout viewport `width` wide; a driver sets the outer window."""
-    driver.set_window_size(width, height)
-    for _ in range(4):
-        got = driver.execute_script("return window.innerWidth")
-        if got == width:
-            return
-        driver.set_window_size(width + (width - got), height)
+#: Opens a page in an iframe `width` pixels wide. The frame's viewport is that
+#: wide whatever the browser window is: Chrome and Edge on Windows will not
+#: make a window narrower than about 500px, so sizing the window measured a
+#: 500px page and called it 360px - and passed. Media queries follow the
+#: frame's own viewport, and a classic scrollbar inside it narrows
+#: ``clientWidth`` as in a real window.
+FRAME_JS = """
+var f = document.getElementById('phone');
+if (!f) { f = document.createElement('iframe'); f.id = 'phone'; f.style.cssText =
+  'border:0;display:block;height:800px'; document.body.appendChild(f); }
+f.style.width = arguments[0] + 'px';
+if (arguments[1] && f.getAttribute('src') !== arguments[1]) f.setAttribute('src', arguments[1]);
+"""
 
 
 def _make(kind, binary):
@@ -149,40 +157,52 @@ def _make(kind, binary):
             if cls.driver is None:
                 raise unittest.SkipTest(f"{kind} is not available")
             cls.addClassCleanup(_browsers.shut_down, cls.driver)
-            d = cls.driver
-            _fit(d, 1000)
-            d.get(cls.base + "/report.html")
-            cls._wait_for(d, "return document.readyState === 'complete'"
-                             " && typeof window.selectReport === 'function'", "report did not load")
-            d.set_script_timeout(60)
-            d.execute_async_script(DROP_JS, cls.b64, "Sample.esx")
-            cls._wait_for(d, "var c = document.querySelector('.report-wiz-topbar .wd-project-chip.has-project');"
-                             "return !!c && c.textContent.indexOf('Sample Distribution') >= 0",
-                          "the chip never named the project")
+            cls.driver.set_window_size(1100, 1000)
+            cls.driver.get(cls.base + "/report.html")   # a page of ours to host the frame
 
         @staticmethod
         def _wait_for(d, js, what):
-            deadline = time.time() + 15
+            deadline = time.time() + 20
             while time.time() < deadline:
                 if d.execute_script(js):
                     return
                 time.sleep(0.1)
             raise AssertionError("%s: %s" % (kind, what))
 
-        def _measure(self, width, compact=False, pill=False):
+        def _frame(self, width, path):
+            """Switch into the frame, `width` wide, showing `path`."""
             d = self.driver
-            _fit(d, width)
+            d.switch_to.default_content()
+            d.execute_script(FRAME_JS, width, self.base + path)
+            d.switch_to.frame(d.find_element("id", "phone"))
+            self._wait_for(d, "return document.readyState === 'complete'", "%s did not load" % path)
+            return d
+
+        def _report(self, width):
+            """Report, with the project dropped on it, in a frame `width` wide."""
+            d = self._frame(width, "/report.html")
+            if not d.execute_script("return !!document.querySelector('.report-workspace.active')"):
+                self._wait_for(d, "return typeof window.selectReport === 'function'", "report did not load")
+                d.set_script_timeout(60)
+                d.execute_async_script(DROP_JS, self.b64, "Sample.esx")
+                self._wait_for(d, "var c = document.querySelector('.report-wiz-topbar .wd-project-chip.has-project');"
+                                  "return !!c && c.textContent.indexOf('Sample Distribution') >= 0",
+                               "the chip never named the project")
+            return d
+
+        def _measure(self, width, compact=False, pill=False):
+            d = self._report(width)
             d.execute_script("localStorage.setItem('wd-report-compact', arguments[0]);", "1" if compact else "0")
             d.execute_script("document.querySelectorAll('.report-wiz-topbar .wd-update-pill').forEach(function (e) { e.remove(); });")
             d.execute_script("selectReport('placement'); goStage('configure'); window.scrollTo(0, 0);")
             if pill:
                 d.execute_script(PILL_JS)
-            deadline = time.time() + 5
-            while time.time() < deadline and not d.execute_script(
-                    "return !document.getElementById('stageConfigure').hidden"):
-                time.sleep(0.05)
+            self._wait_for(d, "return !document.getElementById('stageConfigure').hidden", "Configure did not open")
             time.sleep(0.15)
-            return d.execute_script(HEADER_JS)
+            m = d.execute_script(HEADER_JS)
+            # A check that cannot measure is not a pass: the frame must really be this wide.
+            self.assertEqual(m["iw"], width, "the frame is not %dpx wide" % width)
+            return m
 
         def _assert_fits(self, m, what):
             self.assertLessEqual(m["sw"], m["cw"], "%s: page scrolls sideways (%d > %d)" % (what, m["sw"], m["cw"]))
@@ -201,9 +221,7 @@ def _make(kind, binary):
                         what = "%dpx %s%s" % (width, "compact" if compact else "classic",
                                               " + update pill" if pill else "")
                         with self.subTest(what):
-                            m = self._measure(width, compact, pill)
-                            self.assertEqual(m["iw"], width, "the window did not reach %dpx" % width)
-                            self._assert_fits(m, what)
+                            self._assert_fits(self._measure(width, compact, pill), what)
 
         def test_a_long_project_name_is_cut_with_an_ellipsis_inside_the_chip(self):
             for width in PHONES:
@@ -260,22 +278,16 @@ def _make(kind, binary):
             self.assertEqual(wide, [True, True, True], "the desktop header lost its words")
 
         def test_the_other_pages_with_the_project_chip_do_not_scroll_sideways_on_a_phone(self):
-            d = self.driver
             for page in OTHER_PAGES:
                 for width in PHONES:
                     with self.subTest(page=page, width=width):
-                        _fit(d, width)
-                        d.get("%s/%s.html" % (self.base, page))
-                        self._wait_for(d, "return document.readyState === 'complete'"
-                                          " && !!document.querySelector('.wd-project-chip.has-project')",
+                        d = self._frame(width, "/%s.html" % page)
+                        self._wait_for(d, "return !!document.querySelector('.wd-project-chip.has-project')",
                                        "%s never showed the chip" % page)
                         m = d.execute_script(
-                            "var de = document.documentElement; return [de.scrollWidth, de.clientWidth];")
+                            "var de = document.documentElement; return [de.scrollWidth, de.clientWidth, innerWidth];")
+                        self.assertEqual(m[2], width, "the frame is not %dpx wide" % width)
                         self.assertLessEqual(m[0], m[1], "%s scrolls sideways at %dpx" % (page, width))
-            d.get(self.base + "/report.html")      # leave the shared driver where it was
-            self._wait_for(d, "return typeof window.selectReport === 'function'", "report did not reload")
-            d.set_script_timeout(60)
-            d.execute_async_script(DROP_JS, self.b64, "Sample.esx")
 
     _Case.__name__ = _Case.__qualname__ = f"ReportHeaderFitsAPhoneIn{kind.title()}"
     return _Case
