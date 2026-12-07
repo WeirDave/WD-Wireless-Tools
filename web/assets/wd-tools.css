@@ -9941,8 +9941,10 @@ body.tool-aprename .dropzone-logo { background-image: url(ap-labeler-v1.0-560x56
   background: var(--surface-raised);
 }
 .rep-compact-text {
+  /* Every item is shown, wrapping as far as it takes: a line cut short with an
+     ellipsis hides the one option someone is looking for. */
   flex: 1 1 260px; min-width: 0; color: var(--text-2); font-size: var(--fs-small);
-  display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden;
+  overflow-wrap: anywhere;
 }
 .rep-compact-text b { color: var(--text); }
 .rep-compact-fold { margin-top: var(--sp-3); }
