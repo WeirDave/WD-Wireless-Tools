@@ -15,7 +15,7 @@ threshold, simply none. These tests hold the two that were added:
 or-opt is the one that rescues a stranded AP: 2-opt can only reverse a run, so
 it cannot move a single unit that was visited at the wrong moment.
 
-Driven through the real sortNearestNeighbor in Node.
+Driven through the real sortProximity in Node.
 """
 from __future__ import annotations
 
@@ -33,33 +33,19 @@ NODE_TIMEOUT_S = 120
 NODE_PRELUDE = r"""
 const fs = require('fs');
 const source = fs.readFileSync(process.argv[1], 'utf8');
-const a = source.indexOf('  function _dist(a, b) {');
-const b = source.indexOf('  function sortByRow(aps, reverse');
+const a = source.indexOf('  function sortProximity(aps, startId) {');
+const b = source.indexOf('  function sortSnake(');
 if (a < 0 || b < 0) throw new Error('the proximity block moved');
 eval(source.slice(a, b));
 
 function len(p) {
   let t = 0;
-  for (let i = 1; i < p.length; i++) t += _dist(p[i - 1], p[i]);
+  for (let i = 1; i < p.length; i++) t += dist(p[i - 1], p[i]);
   return t;
 }
 
-// The greedy first draft, kept here so a test can compare against it.
-function greedy(aps) {
-  const rem = aps.slice();
-  rem.sort((x, y) => x.y - y.y || x.x - y.x);
-  const out = [rem.shift()];
-  while (rem.length) {
-    const l = out[out.length - 1];
-    let bi = 0, bd = Infinity;
-    for (let i = 0; i < rem.length; i++) {
-      const dx = rem[i].x - l.x, dy = rem[i].y - l.y, d = dx * dx + dy * dy;
-      if (d < bd) { bd = d; bi = i; }
-    }
-    out.push(rem.splice(bi, 1)[0]);
-  }
-  return out;
-}
+// The greedy first draft, from the same corner, so a test can compare.
+function greedy(aps) { return greedyWalk(aps, startCorner(aps)); }
 
 const failures = [];
 function check(what, cond) { if (!cond) failures.push(what); }
@@ -104,7 +90,7 @@ class TheGreedyWalkGetsCleanedUp(unittest.TestCase):
                      {name:'C',x:110,y:180},{name:'D',x:900,y:120},
                      {name:'E',x:500,y:700},{name:'F',x:150,y:120}];
           var before = len(greedy(aps));
-          var after  = len(sortNearestNeighbor(aps));
+          var after  = len(sortProximity(aps));
           check('the cleaned-up route is shorter: ' + before.toFixed(0) +
                 ' -> ' + after.toFixed(0), after < before - 0.5);
           done();
@@ -119,7 +105,7 @@ class TheGreedyWalkGetsCleanedUp(unittest.TestCase):
           var aps = [{name:'A',x:138,y:158},{name:'B',x:280,y:556},
                      {name:'C',x:409,y:381},{name:'D',x:902,y:314}];
           var draft = greedy(aps);
-          var fixed = sortNearestNeighbor(aps);
+          var fixed = sortProximity(aps);
           check('greedy crossed over: ' + names(draft), names(draft) === 'ACBD');
           check('and it is untangled: ' + names(fixed), names(fixed) === 'ABCD');
           check('which is shorter: ' + len(draft).toFixed(0) + ' -> ' +
@@ -135,12 +121,12 @@ class TheGreedyWalkGetsCleanedUp(unittest.TestCase):
                      {name:'C',x:286,y:616},{name:'D',x:285,y:460},
                      {name:'E',x:55,y:178}, {name:'F',x:433,y:12}];
           var draft = greedy(aps);
-          var fixed = sortNearestNeighbor(aps);
-          check('greedy leaves E to the very end: ' + names(draft),
-                names(draft) === 'FADBCE');
-          check('E is lifted back to where it belongs: ' + names(fixed),
-                names(fixed) === 'FEADBC');
-          check('13% shorter: ' + len(draft).toFixed(0) + ' -> ' +
+          var fixed = sortProximity(aps);
+          check('greedy leaves F to the very end: ' + names(draft),
+                names(draft) === 'EADBCF');
+          check('the tail is straightened out: ' + names(fixed),
+                names(fixed) === 'EADCBF');
+          check('shorter: ' + len(draft).toFixed(0) + ' -> ' +
                 len(fixed).toFixed(0), len(fixed) < len(draft) * 0.95);
           done();
         """)
@@ -160,7 +146,7 @@ class TheGreedyWalkGetsCleanedUp(unittest.TestCase):
               aps.push({name:'p'+i, x: Math.round(rnd()*1200), y: Math.round(rnd()*800)});
             }
             var before = len(greedy(aps));
-            var after  = len(sortNearestNeighbor(aps));
+            var after  = len(sortProximity(aps));
             if (after - before > worst) worst = after - before;
           }
           check('no layout got worse (worst delta ' + worst.toFixed(4) + ')',
@@ -177,9 +163,9 @@ class TheGreedyWalkGetsCleanedUp(unittest.TestCase):
           for (var i = 0; i < 30; i++) {
             aps.push({name:'p'+i, x:(i*37)%1200, y:(i*91)%800});
           }
-          var first    = names(sortNearestNeighbor(aps));
-          var reversed = names(sortNearestNeighbor(aps.slice().reverse()));
-          var again    = names(sortNearestNeighbor(aps));
+          var first    = names(sortProximity(aps));
+          var reversed = names(sortProximity(aps.slice().reverse()));
+          var again    = names(sortProximity(aps));
           check('input order does not change the route', first === reversed);
           check('and it is stable when run again', first === again);
           done();
@@ -198,7 +184,7 @@ class TheGreedyWalkGetsCleanedUp(unittest.TestCase):
             for (var i = 0; i < n; i++) {
               aps.push({name:'p'+i, x: Math.round(rnd()*1000), y: Math.round(rnd()*700)});
             }
-            var out = sortNearestNeighbor(aps);
+            var out = sortProximity(aps);
             var seen = {};
             out.forEach(function (a) { seen[a.name] = (seen[a.name] || 0) + 1; });
             check('count preserved at n=' + n, out.length === n);
@@ -210,10 +196,12 @@ class TheGreedyWalkGetsCleanedUp(unittest.TestCase):
 
     def test_a_pair_or_a_single_is_left_alone(self):
         self.run_block("""
-          check('empty', sortNearestNeighbor([]).length === 0);
-          check('one', sortNearestNeighbor([{name:'A',x:1,y:1}]).length === 1);
-          var two = sortNearestNeighbor([{name:'A',x:9,y:9},{name:'B',x:1,y:1}]);
+          check('empty', sortProximity([]).length === 0);
+          check('one', sortProximity([{name:'A',x:1,y:1}]).length === 1);
+          var two = sortProximity([{name:'A',x:9,y:9},{name:'B',x:1,y:1}]);
           check('two, top-left first', names(two) === 'BA');
+          check('two level but uneven, left one first',
+                names(sortProximity([{name:'R',x:400,y:100},{name:'L',x:10,y:103}])) === 'LR');
           done();
         """)
 
@@ -229,7 +217,7 @@ class TheGreedyWalkGetsCleanedUp(unittest.TestCase):
             aps.push({name:'p'+i, x: Math.round(rnd()*1200), y: Math.round(rnd()*800)});
           }
           var t0 = Date.now();
-          sortNearestNeighbor(aps);
+          sortProximity(aps);
           var ms = Date.now() - t0;
           check('300 APs ordered in ' + ms + 'ms, budget 250ms', ms < 250);
           done();

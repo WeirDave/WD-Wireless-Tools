@@ -2061,7 +2061,6 @@ changes every name.
 | **Columns, Bottom → Top** | Column by column, upward |
 | **Clockwise** | Around the plan, clockwise |
 | **Counter-clockwise** | Around the plan, anticlockwise |
-| **By Colour Groups** | All of one Ekahau colour, then the next |
 | **Manual (click order)** | You click each AP in the order you want |
 
 For the row and column orderings, **Line Spacing** sets how tall a row (or how
@@ -2074,10 +2073,16 @@ does not flood the plan on the way.
 If a new survey has to match names from an earlier one, check the preview
 against the existing names before downloading.
 
-### By Colour Groups
+### Group by colour
 
-Numbers every AP of one colour before moving to the next, using the colour you
-gave each AP in Ekahau. Within a colour, APs are walked nearest-neighbour.
+Tick **Group by colour**, under the ordering, to number every AP of one colour
+before moving to the next, using the colour you gave each AP in Ekahau. It is
+off until ticked. Each colour is numbered in the ordering chosen above it: rows,
+columns, zigzag, clockwise or nearest neighbour. Rows and columns are the same
+ones for every colour, the ones drawn on the plan. With **Nearest Neighbor**,
+each colour starts at its AP nearest the top left, and clicking an AP starts
+that AP's colour there. **Manual** numbers in click order, so the box is greyed
+out while Manual is chosen.
 
 - **Number the colours in this order** lists every colour in the project by
   Ekahau's name — Clear, Yellow, Orange, Red, Pink, Violet, Blue, Gray, Green,

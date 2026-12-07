@@ -197,7 +197,7 @@ eval(load([
   '  function floorIncluded(', '  function getFloorAPs(', '  function sortAPs(',
   '  function sortManual(', '  function padNum(', '  function generateName(',
   '  function getStartNum(', '  function buildSequence(', '  function generatePreview(',
-  '  function manualIndex(', '  function manualSnapshot(',
+  '  function colorMajorFor(', '  function manualIndex(', '  function manualSnapshot(',
 ]));
 eval(load(['  window.arManualClick = function', '  window.arManualUndo = function',
   '  window.arManualClear = function', '  window.arManualClearFloor = function']));
@@ -541,7 +541,7 @@ var _nesting = 'floor', _colorOrder = [], _scope = 'all';
 var MIN_SPACING_PX = Number(src.match(/var MIN_SPACING_PX = (\d+);/)[1]);
 eval(load([
   '  function getFloorAPs(', '  function spacingPx(', '  function getSpacingUnits(', '  function sortAPs(',
-  '  function sortByRow(', '  function clusterByAxis(', '  function clusterByFixedSpacing(',
+  '  function sortByRow(', '  function bandsOf(', '  function colorMajorFor(', '  function clusterByAxis(', '  function clusterByFixedSpacing(',
   '  function avg(', '  function buildSequence(',
 ]));
 function floorTwo() {

@@ -52,7 +52,7 @@ const block = slice('/* ── Ekahau color palette', '/* ── naming mode')
 
 // Within a colour group the spatial ordering does the work; these tests are
 // about which group comes first, so the inner sort is held constant.
-globalThis.sortNearestNeighbor = (a) => a.slice();
+globalThis.sortAPs = (a) => a.slice();
 
 const failures = [];
 function check(what, cond) { if (!cond) failures.push(what); }
@@ -246,19 +246,6 @@ class ColourMajorCannotRestartPerFloor(unittest.TestCase):
         block = block[:block.index("window.arSetNesting")]
         self.assertIn("#arScopeTabs .ar-scope-tab", block)
         self.assertNotIn("querySelectorAll('.ar-scope-tab')", block)
-
-    def test_the_counter_itself_refuses_the_combination(self):
-        """Not only the UI - the rule is stated where the number is decided, so
-        a restored setting or a future caller cannot route around it."""
-        block = self.source[self.source.index("var seq = buildSequence(settings);"):]
-        block = block[:block.index("// In manual mode")]
-        self.assertIn("_scope === 'perFloor'", block)
-        self.assertIn("_nesting === 'color'", block)
-
-    def test_a_saved_colour_major_setting_cannot_restore_a_per_floor_scope(self):
-        block = self.source[self.source.index("if (s.nesting)"):]
-        block = block[:block.index("function ") if "function " in block else 400]
-        self.assertIn("arSetScope('all')", block)
 
 
 class ThereIsStillOnePlaceANumberIsDecided(unittest.TestCase):
@@ -560,16 +547,6 @@ class LabelerUsesTheSharedContrastHelper(unittest.TestCase):
 
 class ColorOrderingIsOffered(unittest.TestCase):
     """It was implemented and then unreachable for eleven minor versions."""
-
-    def test_sort_aps_actually_dispatches_to_the_colour_grouping(self):
-        source = AP_JS.read_text(encoding="utf-8")
-        self.assertIn("case 'by-color':", source,
-                      "sortByColorGroup is unreachable again")
-        self.assertNotIn("by-color reserved for a future scope feature", source)
-
-    def test_the_ordering_dropdown_offers_it(self):
-        html = AP_HTML.read_text(encoding="utf-8")
-        self.assertIn('value="by-color"', html)
 
     def test_the_colour_sequence_panel_exists(self):
         html = AP_HTML.read_text(encoding="utf-8")

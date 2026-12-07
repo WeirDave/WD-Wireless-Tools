@@ -314,7 +314,6 @@
             <option value="col-btt">Columns, Bottom &rarr; Top</option>
             <option value="clockwise">Clockwise</option>
             <option value="counter-clockwise">Counter-clockwise</option>
-            <option value="by-color">By Colour Groups</option>
             <option value="manual">Manual (click order)</option>
           </select>
 
@@ -325,10 +324,23 @@
                     title="Go back to starting at the AP nearest the top-left">Use automatic start</button>
           </div>
 
+          <div class="ar-row" id="arSpacingRow" hidden>
+            <div class="flex-1">
+              <div class="ar-field-lbl">Line Spacing <span class="dim">(px)</span></div>
+              <input type="number" id="arSpacing" value="" placeholder="Auto" min="10" step="1" inputmode="numeric">
+              <div class="ar-scope-desc" id="arSpacingHint"></div>
+            </div>
+          </div>
+
+          <div class="ar-nest">
+            <label class="ar-check-row"><input type="checkbox" id="arGroupColor"> Group by colour</label>
+            <div class="ar-scope-desc" id="arGroupColorNote"></div>
+          </div>
+
           <div class="ar-colorseq" id="arColorPanel" hidden></div>
 
-          <!-- Only meaningful for By Colour Groups, and only on a project with
-               more than one floor. Hidden otherwise. -->
+          <!-- Only meaningful while grouping by colour, and only on a project
+               with more than one floor. Hidden otherwise. -->
           <div class="ar-nest" id="arNestPanel" hidden>
             <div class="ar-nest-label">Across floors</div>
             <div class="ar-scope-tabs" id="arNestTabs">
@@ -336,14 +348,6 @@
               <button class="ar-scope-tab" data-nest="color">Colour through building</button>
             </div>
             <div class="ar-scope-desc" id="arNestDesc"></div>
-          </div>
-
-          <div class="ar-row" id="arSpacingRow" hidden>
-            <div class="flex-1">
-              <div class="ar-field-lbl">Line Spacing <span class="dim">(px)</span></div>
-              <input type="number" id="arSpacing" value="" placeholder="Auto" min="10" step="1" inputmode="numeric">
-              <div class="ar-scope-desc" id="arSpacingHint"></div>
-            </div>
           </div>
         </div>
 
