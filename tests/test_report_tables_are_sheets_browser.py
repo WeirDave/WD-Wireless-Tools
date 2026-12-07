@@ -63,6 +63,10 @@ APS = [
         else "Sample-AP%02d" % i, "fl%d" % (1 + i % 2), 80 + 70 * i, 120 + 40 * (i % 3))
     for i in range(1, 9)
 ]
+#: Every other AP is coloured, so the installation table carries its squares:
+#: the "spills" check then covers the number column with a square in it.
+for _coloured in APS[::2]:
+    _coloured["color"] = "#FF0000"
 RADIOS = [r for i, ap in enumerate(APS, 1)
           for r in (_radio(ap["id"], 5180 + 20 * (i % 4), 45.0 * i, -10.0),
                     _radio(ap["id"], 2412 + 25 * (i % 3), 45.0 * i, -10.0))]
@@ -124,7 +128,11 @@ var tables = Array.from(canvas.querySelectorAll(sel)).map(function (t) {
     if (!td.classList.contains('rep-ellip') && td.scrollWidth > td.clientWidth + 1)
       spills.push(td.textContent);
   });
-  return { sheet: sb ? { l: sb.left, r: sb.right, w: sb.width } : null,
+  var squares = Array.from(t.querySelectorAll('.rep-ap-chip:not(.rep-ap-chip--none)'))
+    .map(function (c) {
+      return [Math.round(c.getBoundingClientRect().width), getComputedStyle(c).backgroundColor];
+    });
+  return { squares: squares, sheet: sb ? { l: sb.left, r: sb.right, w: sb.width } : null,
            table: { l: tb.left, r: tb.right }, cols: cols, heads: heads,
            spills: spills, rows: t.querySelectorAll('tbody tr').length };
 });
@@ -199,8 +207,13 @@ class TheTablesSitOnASheet(unittest.TestCase):
                     driver.set_script_timeout(60)
                     driver.execute_async_script(DROP_JS, self.b64, "Sheet Sample.esx")
                     # One table per floor.
-                    self._check(kind, "location",
-                                self._measure(driver, "location", "table.rep-loc-table"), 2)
+                    location = self._measure(driver, "location", "table.rep-loc-table")
+                    self._check(kind, "location", location, 2)
+                    squares = [s for t in location["tables"] for s in t["squares"]]
+                    self.assertEqual(len(squares), 4, "%s: colour squares" % kind)
+                    for width, paint in squares:
+                        self.assertGreaterEqual(width, 8, "%s: a square with no size" % kind)
+                        self.assertEqual(paint, "rgb(255, 0, 0)", kind)
                     self._check(kind, "aim",
                                 self._measure(driver, "aim", "table.rep-aim-table"), 1)
             finally:

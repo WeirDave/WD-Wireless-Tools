@@ -7375,6 +7375,15 @@ body.wd-has-stale-banner { padding-top: 52px; }
 
 .rep-loc-table .rep-name { user-select: all; }
 
+/* An AP's colour beside its number. Nothing but a background, so it has to be
+   asked for on paper, as .rep-key-swatch does. */
+.rep-loc-table td.rep-chipped { white-space: nowrap; }
+.rep-ap-chip {
+  display: inline-block; box-sizing: border-box; width: 7pt; height: 7pt;
+  margin-right: 2pt; border: 0.5pt solid transparent; border-radius: 1px;
+  -webkit-print-color-adjust: exact; print-color-adjust: exact;
+}
+
 /* The review is a preview of the printout, so the installation and aiming
    tables lay out on screen the way they print: the same column widths and the
    same wrapping. On screen they took their widths from their content, so a

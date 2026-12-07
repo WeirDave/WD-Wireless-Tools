@@ -1692,6 +1692,13 @@ map names them ("2 directional APs have no azimuth saved in the project…").
 Set the antenna direction in Ekahau, save, and run the report again. The
 **Antenna Aim Sheet** lists the same APs as *no azimuth*.
 
+### AP colour in the installation table
+
+In **AP Installation**, an AP that has a colour in Ekahau shows a small square
+of that colour beside its number in the per-floor AP table, the same colour as
+its marker on the plan. An AP with no colour shows no square. There is nothing
+to turn on.
+
 ### Column grid references
 
 Crews locate everything off the building's column grid, so a reference such as
