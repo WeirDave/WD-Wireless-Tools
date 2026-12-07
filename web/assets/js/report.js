@@ -871,7 +871,10 @@
     var next = {};
     Object.keys(savedReportDefaults || {}).forEach(function (k) { next[k] = savedReportDefaults[k]; });
     next[currentReportId] = collectSidebarValues();
-    pushSettings({ report_defaults: next })
+    // Resolves true once the write has landed, false if it did not: the
+    // compact layout's "Save this as my setup" must not fold the options away
+    // over a save that failed. The autosave caller ignores it.
+    return pushSettings({ report_defaults: next })
       .then(function () {
         savedReportDefaults = next;
         refreshRememberedState();
@@ -881,8 +884,9 @@
           dot.classList.add('is-saved');
           setTimeout(function () { dot.classList.remove('is-saved'); }, 1200);
         }
+        return true;
       })
-      .catch(function () {});
+      .catch(function () { return false; });
   }
 
   // ── Report preview (what this report produces) ─────────────────────────
@@ -3341,6 +3345,93 @@
     return html;
   }
 
+  /* ── The compact Configure layout ──────────────────────────────────────
+
+     Off by default and switched on from the Configure step, so the layout in
+     use stays what it was until someone chooses otherwise. It exists because
+     almost everything on this step is set once and then left alone: the
+     report type and the audience fix the options, and what changes from one
+     project to the next is how a large floor is cut into sections.
+
+     * A report with no saved defaults is being set up: the full editor is
+       open, with a button that saves it as the setup.
+     * A report with saved defaults shows the layout controls (sections and
+       the grid) and one line of what is on; every other option is folded.
+     * "Edit options…" unfolds them.
+
+     **The folded options are still in the page**, hidden, not left out of
+     the markup: the "Chosen for this report" list reads its rows, setOpt and
+     the dependent-option logic find them by id, and a report built from the
+     page must see the same values whether or not the section is open. */
+  var COMPACT_KEY = 'wd-report-compact';
+  var LAYOUT_GROUP = 'sections';
+  var compactOpenFor = null;      // report id whose options are unfolded
+
+  function compactOn() { return readFlag(COMPACT_KEY); }
+
+  // A report is set up once defaults have been saved for it: the autosave
+  // writes them on the first change, and "Save this as my setup" writes them
+  // for someone who changed nothing.
+  function reportIsSetUp(id) {
+    var d = savedReportDefaults && savedReportDefaults[id];
+    return !!(d && typeof d === 'object');
+  }
+
+  function compactOptionsHtml(groups, setUp, folded, groupHtml) {
+    var layout = groups.filter(function (g) { return g.key === LAYOUT_GROUP; });
+    var rest = groups.filter(function (g) { return g.key !== LAYOUT_GROUP; });
+    var html = '';
+    layout.forEach(function (g) { html += groupHtml(g); });
+    if (!setUp) {
+      html += '<div class="rep-compact-bar rep-compact-first">'
+        + '<span class="rep-compact-text"><b>Set this report up once.</b> '
+        + 'Choose what it should print below. After you save it, only the '
+        + 'layout is shown here and the rest stays tucked away.</span>'
+        + '<button type="button" class="btn btn-blue btn-sm" '
+        + 'data-action="call" data-fn="saveCompactSetup">Save this as my setup</button>'
+        + '</div>';
+    } else {
+      html += '<div class="rep-compact-bar">'
+        + '<span class="rep-compact-text" id="compactBrief"></span>'
+        + '<button type="button" class="btn btn-secondary btn-sm" '
+        + 'aria-expanded="' + (folded ? 'false' : 'true') + '" aria-controls="compactFold" '
+        + 'data-action="call" data-fn="toggleCompactEdit">'
+        + (folded ? 'Edit options\u2026' : 'Done') + '</button>'
+        + '</div>';
+    }
+    html += '<div class="rep-compact-fold" id="compactFold"' + (folded ? ' hidden' : '') + '>';
+    rest.forEach(function (g) { html += groupHtml(g); });
+    html += '</div>';
+    return html;
+  }
+
+  window.toggleCompactConfigure = function () {
+    writeFlag(COMPACT_KEY, !compactOn());
+    compactOpenFor = null;
+    renderReportOpts();
+    applyConfigViewState();
+  };
+
+  window.toggleCompactEdit = function () {
+    compactOpenFor = (compactOpenFor === currentReportId) ? null : currentReportId;
+    renderReportOpts();
+  };
+
+  window.saveCompactSetup = function () {
+    if (!settingsAvailable) {
+      showToast('Settings can’t be saved right now, so this stays open', 'warn');
+      return;
+    }
+    flushAutoSave().then(function (ok) {
+      if (!ok) {
+        showToast('Could not save this setup', 'error');
+        return;
+      }
+      compactOpenFor = null;
+      renderReportOpts();
+    });
+  };
+
   function renderReportOpts() {
     var host = document.getElementById('reportOptsSlot');
     var detailsHost = document.getElementById('reportDetailsSlot');
@@ -3390,17 +3481,27 @@
     if (!groups.length) {
       html += '<div class="rep-empty-small">No extra options for this report.</div>';
     }
-    groups.forEach(function (g) {
-      html += '<section class="rep-opt-group" data-group="' + WD.escAttr(g.key) + '">'
-        + '<h3 class="rep-opt-group-title">' + WD.esc(g.title) + '</h3>'
-        + '<div class="rep-opt-rows">' + optionRowsHtml(g.options) + '</div>'
-        + '</section>';
-    });
-
     var hasReportOpts = sidebar.some(function (o) {
       return o.id.charAt(0) !== '_' && o.type !== 'text';
     });
-    if (hasReportOpts) {
+    var compact = compactOn() && hasReportOpts;
+    var setUp = reportIsSetUp(currentReportId);
+    var folded = compact && setUp && compactOpenFor !== currentReportId;
+    var groupHtml = function (g) {
+      return '<section class="rep-opt-group" data-group="' + WD.escAttr(g.key) + '">'
+        + '<h3 class="rep-opt-group-title">' + WD.esc(g.title) + '</h3>'
+        + '<div class="rep-opt-rows">' + optionRowsHtml(g.options) + '</div>'
+        + '</section>';
+    };
+    if (compact) {
+      html += compactOptionsHtml(groups, setUp, folded, groupHtml);
+    } else {
+      groups.forEach(function (g) { html += groupHtml(g); });
+    }
+    var stageEl = document.getElementById('stageConfigure');
+    if (stageEl && stageEl.classList) stageEl.classList.toggle('rep-config-folded', folded);
+    // Folded, the saved-defaults line goes with the options it describes.
+    if (hasReportOpts && !folded) {
       var savedCount = Object.keys(reportOptionDefaults(currentReportId)).length;
       html += '<div class="rep-remembered rep-remembered-opts">'
         + '<span class="rep-remembered-state">'
@@ -3440,6 +3541,11 @@
     if (stage) stage.classList.toggle('rep-opts-explained', explain);
     var box = document.getElementById('explainAll');
     if (box) box.checked = explain;
+    var cbtn = document.getElementById('compactToggle');
+    if (cbtn) {
+      cbtn.textContent = compactOn() ? 'Back to the full layout' : 'Try the compact layout';
+      cbtn.setAttribute('aria-pressed', compactOn() ? 'true' : 'false');
+    }
     var open = readFlag(SCOPE_OPEN_KEY);
     var body = document.getElementById('scopeBody');
     if (body) body.hidden = !open;
@@ -3517,6 +3623,13 @@
     host.innerHTML = items.length
       ? items.map(function (t) { return '<li>' + WD.esc(t) + '</li>'; }).join('')
       : '<li class="rep-opts-on-none">The report pages only</li>';
+    // The compact layout's one line: the same list, joined.
+    var brief = document.getElementById('compactBrief');
+    if (brief) {
+      var line = items.length ? items.join(' \u00b7 ') : 'The report pages only';
+      brief.textContent = line;
+      brief.setAttribute('title', line);
+    }
   }
 
   /* "All 70 APs on Level 1, Level 2" - what the report covers, in one line

@@ -1556,6 +1556,22 @@ Changes are remembered for that template as you make them. The card footer
 says *Your saved defaults.* or *Using the shipped defaults.*, and **Reset to
 shipped defaults** puts the template back to how it arrived.
 
+**The compact layout** — most of the options on this step are set once and then
+left alone. **Try the compact layout**, at the top of the Configure step, shows
+only what changes from one project to the next. It is off until you click it,
+and **Back to the full layout** turns it off again. The choice is remembered in
+that browser.
+
+- A template you have not saved yet shows every option, with a note saying so.
+  Choose what it should print and press **Save this as my setup**. That works
+  even if you changed nothing.
+- A template with a saved setup shows the layout controls (**Split large floor
+  plans into zoomed sections**, **Section size on large floors** and
+  **Configure grid…**) and one line saying what is on. **Edit options…** opens
+  the rest, and **Done** tucks them away again. Nothing is removed while they
+  are tucked away: the report prints exactly what the line says.
+- Templates you have already changed in the full layout count as saved.
+
 ### Choosing which APs appear
 
 Both lists are under **Covers**, opened with **Change…**. **Floors to
