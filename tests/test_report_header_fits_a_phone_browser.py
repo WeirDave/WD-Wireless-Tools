@@ -1,0 +1,291 @@
+"""Report's header and stepper fit a phone, in every browser.
+
+At 390px wide, with a project open, ``scrollWidth`` was 441 against a
+``clientWidth`` of 390, so the page scrolled sideways. The elements past the
+edge were the right-hand header group, the open-project chip and its name; the
+"WD Report" title was drawn over the Home and menu buttons; and the stepper's
+first label was cut off at the left. The compact Configure layout made no
+difference - the header is the same in both.
+
+What is measured here, on the real page over ``http.server`` with a stub API
+(never ``server.py``), whose ``project/current`` names an invented project
+with a very long file name:
+
+* at 360, 390 and 430px, in the classic and the compact Configure layout,
+  with and without an "Update" pill waiting: the page does not scroll
+  sideways, no two header controls overlap, every stepper step is inside the
+  window, and the chip's long name is cut with an ellipsis rather than
+  widening the header;
+* across the widths between a phone and a desktop the same holds, because
+  the title overlapped the file name all the way up to 900px;
+* every other tool page that carries the same project chip still has no
+  sideways scroll at 390px. Their own headers are not changed here.
+
+Widths are the *layout viewport* (``innerWidth``), so a classic scrollbar,
+which headless Chrome and Firefox draw, narrows ``clientWidth`` and makes the
+check stricter, not looser.
+"""
+from __future__ import annotations
+
+import base64
+import shutil
+import tempfile
+import threading
+import time
+import unittest
+from functools import partial
+from pathlib import Path
+
+from tests import browsers as _browsers
+from tests.test_report_filename_browser import DROP_JS, _StubApi
+
+ROOT = Path(__file__).resolve().parent.parent
+WEB = ROOT / "web"
+
+try:  # pragma: no cover - availability varies by machine
+    import selenium  # noqa: F401  (run_tests finds browser modules by this)
+    HAVE_SELENIUM = True
+except ImportError:  # pragma: no cover
+    HAVE_SELENIUM = False
+
+#: Invented. Long enough to need truncating at any width on a phone.
+LONG_NAME = "Sample Distribution Annex Building Two Wireless Survey Final Revision.esx"
+
+PHONES = (360, 390, 430)
+#: A phone, the widths where the single-row header used to collide, a tablet,
+#: and a desktop.
+SWEEP = (360, 430, 520, 600, 720, 800, 900, 960, 961, 1000, 1280)
+
+#: Every page that mounts the project chip other than Report.
+OTHER_PAGES = ("home", "walls", "prep", "capacity", "plantrim", "ap-rename")
+
+
+class _ProjectApi(_StubApi):
+    """The stub API, with a current project whose name is far too long."""
+
+    def do_POST(self):
+        if self.path == "/api/project/current":
+            self._json({"ok": True, "recent": [], "current": {
+                "name": LONG_NAME, "path": "/sample/" + LONG_NAME,
+                "dir": "/sample", "exists": True}})
+            return
+        super().do_POST()
+
+
+#: Where each header control is, and which of them sit on top of another.
+HEADER_JS = r"""
+var de = document.documentElement, cw = de.clientWidth;
+function rect(sel) {
+  var e = document.querySelector(sel);
+  if (!e || !e.getClientRects().length) return null;
+  var r = e.getBoundingClientRect();
+  return { sel: sel, l: r.left, r: r.right, t: r.top, b: r.bottom };
+}
+var parts = ['.report-wiz-topbar .home-btn', '.report-wiz-topbar .hamburger-btn',
+  '#fileBadge', '.report-toolbar-center h1', '.report-wiz-topbar .wd-project-chip',
+  '.report-wiz-topbar .wd-update-pill', '.report-wiz-topbar .theme-toggle']
+  .map(rect).filter(Boolean);
+var overlaps = [], outside = [];
+parts.forEach(function (a, i) {
+  if (a.r > cw + 0.5 || a.l < -0.5) outside.push(a.sel);
+  parts.slice(i + 1).forEach(function (b) {
+    if (Math.min(a.r, b.r) - Math.max(a.l, b.l) > 1 && Math.min(a.b, b.b) - Math.max(a.t, b.t) > 1)
+      overlaps.push(a.sel + ' x ' + b.sel);
+  });
+});
+var steps = Array.from(document.querySelectorAll('.rep-step')).map(function (e) {
+  var r = e.getBoundingClientRect();
+  return { stage: e.dataset.stage, l: r.left, r: r.right, shown: !!e.getClientRects().length };
+});
+var nav = Array.from(document.querySelectorAll('.rep-stage-nav .btn')).filter(function (e) {
+  return e.getClientRects().length; }).map(function (e) { return e.getBoundingClientRect().right; });
+var name = document.querySelector('.report-wiz-topbar .wd-project-name');
+return {
+  iw: window.innerWidth, cw: cw, sw: de.scrollWidth,
+  overlaps: overlaps, outside: outside, steps: steps, navRight: Math.max.apply(null, nav.concat([0])),
+  name: name ? { text: name.textContent, clipped: name.scrollWidth > name.clientWidth + 1,
+                 ellipsis: getComputedStyle(name).textOverflow } : null,
+  chipRight: (rect('.report-wiz-topbar .wd-project-chip') || { r: 0 }).r,
+};
+"""
+
+PILL_JS = """
+document.querySelectorAll('.report-wiz-topbar .theme-toggle').forEach(function (t) {
+  var b = document.createElement('button'); b.className = 'wd-update-pill'; b.type = 'button';
+  b.textContent = 'Update'; t.parentNode.insertBefore(b, t); });
+"""
+
+
+def _fit(driver, width, height=800):
+    """Make the layout viewport `width` wide; a driver sets the outer window."""
+    driver.set_window_size(width, height)
+    for _ in range(4):
+        got = driver.execute_script("return window.innerWidth")
+        if got == width:
+            return
+        driver.set_window_size(width + (width - got), height)
+
+
+def _make(kind, binary):
+    @unittest.skipUnless(HAVE_SELENIUM, "selenium is not installed")
+    class _Case(unittest.TestCase):
+        driver = None
+        httpd = None
+
+        @classmethod
+        def setUpClass(cls):
+            from tests.esx_factory import make_esx
+            cls.tmp = Path(tempfile.mkdtemp(prefix="wd-header-"))
+            cls.addClassCleanup(shutil.rmtree, cls.tmp, True)
+            esx = make_esx(cls.tmp / "Sample.esx", floors=2, aps=70, placed=True)
+            cls.b64 = base64.b64encode(esx.read_bytes()).decode("ascii")
+            _ProjectApi.report_settings = {}
+            cls.httpd = _browsers.ExclusiveServer(
+                ("127.0.0.1", 0), partial(_ProjectApi, directory=str(WEB)))
+            cls.addClassCleanup(_browsers.stop_server, cls.httpd)
+            threading.Thread(target=cls.httpd.serve_forever, daemon=True).start()
+            cls.base = "http://127.0.0.1:%d" % cls.httpd.server_address[1]
+            cls.driver = _browsers.make_driver(kind, binary)
+            if cls.driver is None:
+                raise unittest.SkipTest(f"{kind} is not available")
+            cls.addClassCleanup(_browsers.shut_down, cls.driver)
+            d = cls.driver
+            _fit(d, 1000)
+            d.get(cls.base + "/report.html")
+            cls._wait_for(d, "return document.readyState === 'complete'"
+                             " && typeof window.selectReport === 'function'", "report did not load")
+            d.set_script_timeout(60)
+            d.execute_async_script(DROP_JS, cls.b64, "Sample.esx")
+            cls._wait_for(d, "var c = document.querySelector('.report-wiz-topbar .wd-project-chip.has-project');"
+                             "return !!c && c.textContent.indexOf('Sample Distribution') >= 0",
+                          "the chip never named the project")
+
+        @staticmethod
+        def _wait_for(d, js, what):
+            deadline = time.time() + 15
+            while time.time() < deadline:
+                if d.execute_script(js):
+                    return
+                time.sleep(0.1)
+            raise AssertionError("%s: %s" % (kind, what))
+
+        def _measure(self, width, compact=False, pill=False):
+            d = self.driver
+            _fit(d, width)
+            d.execute_script("localStorage.setItem('wd-report-compact', arguments[0]);", "1" if compact else "0")
+            d.execute_script("document.querySelectorAll('.report-wiz-topbar .wd-update-pill').forEach(function (e) { e.remove(); });")
+            d.execute_script("selectReport('placement'); goStage('configure'); window.scrollTo(0, 0);")
+            if pill:
+                d.execute_script(PILL_JS)
+            deadline = time.time() + 5
+            while time.time() < deadline and not d.execute_script(
+                    "return !document.getElementById('stageConfigure').hidden"):
+                time.sleep(0.05)
+            time.sleep(0.15)
+            return d.execute_script(HEADER_JS)
+
+        def _assert_fits(self, m, what):
+            self.assertLessEqual(m["sw"], m["cw"], "%s: page scrolls sideways (%d > %d)" % (what, m["sw"], m["cw"]))
+            self.assertEqual(m["overlaps"], [], "%s: header controls overlap" % what)
+            self.assertEqual(m["outside"], [], "%s: header controls outside the window" % what)
+            for s in m["steps"]:
+                self.assertTrue(s["shown"], "%s: step %s is not shown" % (what, s["stage"]))
+                self.assertGreaterEqual(s["l"], -0.5, "%s: step %s is cut off at the left" % (what, s["stage"]))
+                self.assertLessEqual(s["r"], m["cw"] + 0.5, "%s: step %s is cut off at the right" % (what, s["stage"]))
+            self.assertLessEqual(m["navRight"], m["cw"] + 0.5, "%s: a stage button is past the edge" % what)
+
+        def test_a_phone_header_fits_in_both_layouts_with_and_without_an_update_pill(self):
+            for width in PHONES:
+                for compact in (False, True):
+                    for pill in (False, True):
+                        what = "%dpx %s%s" % (width, "compact" if compact else "classic",
+                                              " + update pill" if pill else "")
+                        with self.subTest(what):
+                            m = self._measure(width, compact, pill)
+                            self.assertEqual(m["iw"], width, "the window did not reach %dpx" % width)
+                            self._assert_fits(m, what)
+
+        def test_a_long_project_name_is_cut_with_an_ellipsis_inside_the_chip(self):
+            for width in PHONES:
+                with self.subTest(width=width):
+                    m = self._measure(width)
+                    self.assertIsNotNone(m["name"], "no project chip")
+                    self.assertEqual(m["name"]["text"], LONG_NAME)
+                    self.assertTrue(m["name"]["clipped"], "the long name is not being cut")
+                    self.assertEqual(m["name"]["ellipsis"], "ellipsis")
+                    self.assertLessEqual(m["chipRight"], m["cw"] + 0.5, "the chip is past the edge")
+
+        def test_the_header_does_not_collide_between_a_phone_and_a_desktop(self):
+            for width in SWEEP:
+                for pill in (False, True):
+                    what = "%dpx%s" % (width, " + update pill" if pill else "")
+                    with self.subTest(what):
+                        self._assert_fits(self._measure(width, pill=pill), what)
+
+        def test_the_stepper_still_names_the_step_you_are_on_and_keeps_every_name_for_a_reader(self):
+            d = self.driver
+            self._measure(390)
+            got = d.execute_script(
+                "return Array.from(document.querySelectorAll('.rep-step')).map(function (e) {"
+                "  var l = e.querySelector('.rep-step-label'); var r = l.getBoundingClientRect();"
+                "  return { stage: e.dataset.stage, active: e.classList.contains('active'),"
+                "           text: l.textContent.trim(), visible: r.width > 2 && r.height > 2 }; });")
+            self.assertEqual([g["text"] for g in got], ["Template", "Configure", "Review & Print"],
+                             "a step lost its name from the page")
+            for g in got:
+                self.assertEqual(g["visible"], g["active"], "only the current step shows its name: %s" % g)
+            self.assertTrue(any(g["active"] for g in got))
+
+        def test_home_and_the_theme_toggle_keep_their_names_when_they_become_icons(self):
+            d = self.driver
+            self._measure(390)
+            got = d.execute_script(
+                "var h = document.querySelector('.report-wiz-topbar .home-btn');"
+                "var t = document.querySelector('.report-wiz-topbar .theme-toggle');"
+                "function vis(e) { var r = e.getBoundingClientRect(); return r.width > 2 && r.height > 2; }"
+                "return { homeLabel: h.getAttribute('aria-label'), homeText: h.querySelector('span').textContent.trim(),"
+                "  homeSpan: vis(h.querySelector('span')), toggleText: t.querySelector('.txt').textContent.trim(),"
+                "  toggleTxt: vis(t.querySelector('.txt')) };")
+            self.assertEqual(got["homeLabel"], "Home")
+            self.assertEqual(got["homeText"], "Home")
+            self.assertFalse(got["homeSpan"], "Home's word is still drawn on a phone")
+            self.assertTrue(got["toggleText"], "the theme toggle lost its text")
+            self.assertFalse(got["toggleTxt"], "the theme toggle's word is still drawn on a phone")
+            self._measure(1280)
+            wide = d.execute_script(
+                "function vis(e) { var r = e.getBoundingClientRect(); return r.width > 2 && r.height > 2; }"
+                "return [vis(document.querySelector('.report-wiz-topbar .home-btn span')),"
+                " vis(document.querySelector('.report-wiz-topbar .theme-toggle .txt')),"
+                " Array.from(document.querySelectorAll('.rep-step-label')).every(vis)];")
+            self.assertEqual(wide, [True, True, True], "the desktop header lost its words")
+
+        def test_the_other_pages_with_the_project_chip_do_not_scroll_sideways_on_a_phone(self):
+            d = self.driver
+            for page in OTHER_PAGES:
+                for width in PHONES:
+                    with self.subTest(page=page, width=width):
+                        _fit(d, width)
+                        d.get("%s/%s.html" % (self.base, page))
+                        self._wait_for(d, "return document.readyState === 'complete'"
+                                          " && !!document.querySelector('.wd-project-chip.has-project')",
+                                       "%s never showed the chip" % page)
+                        m = d.execute_script(
+                            "var de = document.documentElement; return [de.scrollWidth, de.clientWidth];")
+                        self.assertLessEqual(m[0], m[1], "%s scrolls sideways at %dpx" % (page, width))
+            d.get(self.base + "/report.html")      # leave the shared driver where it was
+            self._wait_for(d, "return typeof window.selectReport === 'function'", "report did not reload")
+            d.set_script_timeout(60)
+            d.execute_async_script(DROP_JS, self.b64, "Sample.esx")
+
+    _Case.__name__ = _Case.__qualname__ = f"ReportHeaderFitsAPhoneIn{kind.title()}"
+    return _Case
+
+
+for _kind, _binary in _browsers.triple():
+    _c = _make(_kind, _binary)
+    globals()[_c.__name__] = _c
+del _c
+
+
+if __name__ == "__main__":
+    unittest.main()
