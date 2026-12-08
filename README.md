@@ -9,6 +9,8 @@
 Nine focused utilities for organizing projects, managing Ekahau Cloud, editing walls,
 converting scale, building installer-ready reports, trimming floor plans, and labeling access points.
 
+An independent project, not affiliated with or endorsed by Ekahau.
+
 [![Latest Release](https://img.shields.io/github/v/release/WeirDave/WD-Wireless-Tools?style=for-the-badge&color=1e77ac)](https://github.com/WeirDave/WD-Wireless-Tools/releases/latest)
 [![Tests](https://img.shields.io/github/actions/workflow/status/WeirDave/WD-Wireless-Tools/tests.yml?branch=main&style=for-the-badge&label=Windows%20%2B%20macOS)](https://github.com/WeirDave/WD-Wireless-Tools/actions/workflows/tests.yml)
 [![License](https://img.shields.io/github/license/WeirDave/WD-Wireless-Tools?style=for-the-badge)](LICENSE)
