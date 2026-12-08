@@ -9,6 +9,8 @@
 Nine focused utilities for organizing projects, managing Ekahau Cloud, editing walls,
 converting scale, building installer-ready reports, trimming floor plans, and labeling access points.
 
+An independent project, not affiliated with or endorsed by Ekahau.
+
 [![Latest Release](https://img.shields.io/github/v/release/WeirDave/WD-Wireless-Tools?style=for-the-badge&color=1e77ac)](https://github.com/WeirDave/WD-Wireless-Tools/releases/latest)
 [![Tests](https://img.shields.io/github/actions/workflow/status/WeirDave/WD-Wireless-Tools/tests.yml?branch=main&style=for-the-badge&label=Windows%20%2B%20macOS)](https://github.com/WeirDave/WD-Wireless-Tools/actions/workflows/tests.yml)
 [![License](https://img.shields.io/github/license/WeirDave/WD-Wireless-Tools?style=for-the-badge)](LICENSE)
@@ -33,7 +35,7 @@ converting scale, building installer-ready reports, trimming floor plans, and la
 <td width="20%" align="center"><img src="web/assets/scale-v8.0-560x560.png" alt="Scale" width="105"><br><b>Scale</b><br><sub>v1.7.0 · Desktop</sub></td>
 <td width="20%" align="center"><img src="web/assets/report-v8.0-560x560.png" alt="Report" width="105"><br><b>Report</b><br><sub>v2.89.2 · Desktop</sub></td>
 <td width="20%" align="center"><img src="web/assets/plantrim-v1.0-560x480.png" alt="PlanTrim" width="105"><br><b>PlanTrim</b><br><sub>v2.4.2 · Desktop</sub></td>
-<td width="20%" align="center"><img src="web/assets/ap-labeler-v1.0-560x560.png" alt="AP Labeler" width="105"><br><b>AP Labeler</b><br><sub>v2.24.1 · Desktop</sub></td>
+<td width="20%" align="center"><img src="web/assets/ap-labeler-v1.0-560x560.png" alt="AP Labeler" width="105"><br><b>AP Labeler</b><br><sub>v2.24.2 · Desktop</sub></td>
 <td width="20%" align="center"><img src="web/assets/capacity-v1.0.svg" alt="Capacity" width="105"><br><b>Capacity</b><br><sub>v1.15.3 · Desktop</sub></td>
 <td width="20%" align="center"><img src="web/assets/prep-v1.0.svg" alt="Prep" width="105"><br><b>Prep</b><br><sub>v2.11.4 · Desktop</sub></td>
 </tr>
@@ -243,7 +245,7 @@ python server.py
 The startup banner identifies the installed suite version:
 
 ```text
-WIRELESS TOOLS  v2.261.1
+WIRELESS TOOLS  v2.261.2
 A suite of Ekahau workflow tools.
 
 Open http://localhost:8675/ in your browser to get started.
@@ -279,9 +281,8 @@ Choose a folder containing loose project files. Squirrel shows the proposed orga
 
 ### Local data locations
 
-- Custom desktop wall templates: `templates/`
-- Cloud Manager settings: `~/.wd_wireless_tools/`
-- Hosted Quick Walls templates: the browser's local storage
+- Settings, saved Cloud session and your own wall templates: `~/.wd_wireless_tools/`
+- Built-in wall templates: `templates/` in the application folder
 
 ## Troubleshooting
 
