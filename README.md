@@ -279,9 +279,8 @@ Choose a folder containing loose project files. Squirrel shows the proposed orga
 
 ### Local data locations
 
-- Custom desktop wall templates: `templates/`
-- Cloud Manager settings: `~/.wd_wireless_tools/`
-- Hosted Quick Walls templates: the browser's local storage
+- Settings, saved Cloud session and your own wall templates: `~/.wd_wireless_tools/`
+- Built-in wall templates: `templates/` in the application folder
 
 ## Troubleshooting
 
