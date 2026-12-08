@@ -4839,6 +4839,36 @@ body:not(.tool-home):not(.tool-guide) :is(.topbar, .header, .dz-topbar, .report-
   .header-actions .wd-project { max-width: 120px; }
 }
 
+/* The top bar of Squirrel (Organizer, Rename) and Scale: Home and the menu, the
+   title with its version, the theme button. Its title column is as wide as
+   the title and its two side columns could not shrink below their contents,
+   so at phone width the bar was wider than the window (478px, 599px and 445px
+   at 360px for the three) and the page scrolled sideways. Up to 720px wide the title
+   takes a row of its own and the two buttons share the one above it; below
+   520px Home and the theme button show only their icons, still named for a
+   screen reader. Scoped to these three pages: Cloud Manager, Home and Settings
+   share `.topbar` and already fit. */
+body:is(.tool-organizer, .tool-rename, .tool-scale) .topbar-left { min-width: 0; }
+body:is(.tool-organizer, .tool-rename, .tool-scale) .topbar-right { min-width: 0; }
+
+@media (max-width: 720px) {
+  body:is(.tool-organizer, .tool-rename, .tool-scale) .topbar { flex-wrap: wrap; padding: 8px 12px; row-gap: 4px; }
+  body:is(.tool-organizer, .tool-rename, .tool-scale) .topbar-left { flex: 1 1 0; min-width: 96px; }
+  body:is(.tool-organizer, .tool-rename, .tool-scale) .topbar-right { flex: 0 1 auto; }
+  body:is(.tool-organizer, .tool-rename, .tool-scale) .topbar-center { order: 3; flex: 0 0 100%; min-width: 0; justify-content: center; }
+  body:is(.tool-organizer, .tool-rename, .tool-scale) .topbar-center h1 { max-width: 100%; text-align: center; }
+}
+
+@media (max-width: 520px) {
+  body:is(.tool-organizer, .tool-rename, .tool-scale) .topbar .home-btn,
+  body:is(.tool-organizer, .tool-rename, .tool-scale) .topbar .theme-toggle { position: relative; }
+  body:is(.tool-organizer, .tool-rename, .tool-scale) .topbar .home-btn span,
+  body:is(.tool-organizer, .tool-rename, .tool-scale) .topbar .theme-toggle .txt {
+    position: absolute; width: 1px; height: 1px; margin: -1px; padding: 0;
+    overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; border: 0;
+  }
+}
+
 .quick-tips {
   margin-top: 12px; padding: 10px 12px;
   background: var(--surface); border: 1px solid var(--border);
@@ -9051,7 +9081,7 @@ body.tool-guide {
   flex-wrap: wrap; gap: 8px;
 }
 .sr-toolbar-left { display: flex; align-items: center; gap: 8px; min-width: 0; }
-.sr-toolbar-right { display: flex; align-items: center; gap: 6px; }
+.sr-toolbar-right { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; min-width: 0; }
 .sr-folder-label {
   font-family: var(--mono); font-size: 13px; color: var(--text-2);
   white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 420px;
@@ -9062,6 +9092,7 @@ body.tool-guide {
 }
 .sr-tabs {
   display: flex; gap: 0; margin: 12px 0 0; border-bottom: 2px solid var(--border);
+  flex-wrap: wrap;
 }
 .sr-tab {
   padding: 8px 18px; cursor: pointer; border: 0; background: transparent;
