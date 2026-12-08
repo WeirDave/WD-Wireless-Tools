@@ -1,10 +1,10 @@
 {
-  "suite": "2.261.2",
+  "suite": "2.261.3",
   "cloud": "4.99.1",
   "walls": "7.81.2",
   "report": "2.89.2",
-  "scale": "1.7.0",
-  "squirrel": "1.32.0",
+  "scale": "1.7.1",
+  "squirrel": "1.32.1",
   "plantrim": "2.4.2",
   "aprename": "2.24.2",
   "capacity": "1.15.3",
