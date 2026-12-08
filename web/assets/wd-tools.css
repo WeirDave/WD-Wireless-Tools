@@ -6148,6 +6148,10 @@ body.tool-report {
 
 .rep-review-bar {
   display: flex; align-items: center; gap: 8px;
+  /* Four buttons are 500px of nowrap row: on a phone the bar was 708px wide and
+     took the page with it. Wrapping lets them stack; the spacer only pushes the
+     right-hand ones across while they share a row. */
+  flex-wrap: wrap;
   padding: 10px 16px;
   background: var(--surface); border-bottom: 1px solid var(--border);
 }
@@ -9922,6 +9926,13 @@ body.tool-aprename .dropzone-logo { background-image: url(ap-labeler-v1.0-560x56
 .rep-preview-card[open] .rep-preview-desc { white-space: normal; }
 .rep-preview-more { color: var(--text-3); font-size: var(--fs-small); white-space: nowrap; }
 
+/* Arrow, icon, title and "N parts" cannot shrink, and the description between
+   them is already down to nothing at 320px: the row was 4px wider than its
+   card. A tighter gap in a window this narrow takes it back inside. */
+@media (max-width: 360px) {
+  .rep-preview-summary { gap: var(--sp-1); }
+}
+
 /* What the report covers, in one line; the lists open under it. */
 .rep-scope { padding: var(--sp-3) var(--sp-4); gap: 0; }
 .rep-scope-line {
@@ -10081,7 +10092,7 @@ body.tool-aprename .dropzone-logo { background-image: url(ap-labeler-v1.0-560x56
 .rep-preview-sections {
   list-style: none; margin: 4px 0 0; padding: 0;
   display: grid; gap: 8px;
-  grid-template-columns: repeat(auto-fit, minmax(280px, 1fr));
+  grid-template-columns: repeat(auto-fit, minmax(min(280px, 100%), 1fr));
 }
 
 .rep-preview-section { display: flex; gap: 8px; align-items: flex-start; }
