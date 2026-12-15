@@ -160,9 +160,10 @@
     <details class="wd-menu" id="selectMenu">
       <summary class="wd-menu-btn">Select</summary>
       <div class="wd-menu-items">
-        <label class="wd-menu-item selall"><input type="checkbox" id="selAll" data-action-change="call" data-fn="toggleSelectAll"> Everything on this tab</label>
-        <button class="wd-menu-item" data-action="call" data-fn="selectAllSide" data-arg="cloud" title="Select every cloud site/project, local side untouched">Select cloud side</button>
-        <button class="wd-menu-item" data-action="call" data-fn="selectAllSide" data-arg="local" title="Select every local folder/file, cloud side untouched">Select local side</button>
+        <label class="wd-menu-item selall"><input type="checkbox" id="selAll" data-action-change="call" data-fn="toggleSelectAll" title="Ticked when every row in the list is selected, a dash when only some are. Untick it to clear the selection."> Everything on this tab</label>
+        <button class="wd-menu-item" id="selSideCloud" aria-pressed="false" data-action="call" data-fn="selectAllSide" data-arg="cloud" title="Select every cloud site/project in the list, local side untouched. A tick shows it is the whole selection; press it again to clear.">Select cloud side</button>
+        <button class="wd-menu-item" id="selSideLocal" aria-pressed="false" data-action="call" data-fn="selectAllSide" data-arg="local" title="Select every local folder/file in the list, cloud side untouched. A tick shows it is the whole selection; press it again to clear.">Select local side</button>
+        <button class="wd-menu-item" id="selNone" data-action="call" data-fn="clearSelection" title="Untick everything, including rows inside sites that are collapsed.">Select none</button>
       </div>
     </details>
 

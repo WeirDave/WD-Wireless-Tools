@@ -2182,6 +2182,9 @@ body.tool-home .hamburger-btn { width: 40px; height: 36px; padding: 0 9px; }
 }
 .wd-menu-item:hover { background: var(--row-hover); }
 .wd-menu-item.is-disabled { opacity: 0.45; cursor: default; }
+/* A choice that is the current state: the Select menu's side buttons. */
+.wd-menu-item.is-active { font-weight: 600; }
+.wd-menu-item.is-active::after { content: "\2713"; margin-left: auto; padding-left: var(--sp-3); color: var(--tool-accent, var(--text)); }
 .wd-menu-n {
   font-weight: 700; font-variant-numeric: tabular-nums;
   min-width: 2.2em; text-align: right; color: var(--text-2);

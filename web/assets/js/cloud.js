@@ -8735,6 +8735,11 @@ function onRowChkClick(ev) {
 }
 function toggleSelectAll() {
   const on = document.getElementById('selAll').checked;
+  /* Unticking has to undo the whole selection, not just the rows drawn right
+     now: a row inside a site that has since been collapsed is still selected
+     and still acted on by the bulk bar, and the old loop only walked the
+     checkboxes that exist on screen. */
+  if (!on) { clearSelection(); return; }
   // Every rendered .rowchk carries a key rowData actually understands
   // (site-level and nested-file rows alike, each side independently since
   // the s-c:/s-l:/ct-c:/ct-l: split) — "All" means all of them, full stop.
@@ -8751,20 +8756,77 @@ function toggleSelectAll() {
 // the cloud (or vice versa) is a two-click "select side, then Sync" instead
 // of hand-picking rows one at a time.
 function selectAllSide(side) {
+  /* Pressing the side that is already the whole selection takes it off again.
+     The menu marks that side as on, so the second press means "off" - without
+     it the only way back from "Select cloud side" was a different control. */
+  const sh = selectionShape();
+  if (sh.active === side) { clearSelection(); return; }
+  //: The menu marks a side with no rows as unavailable; say why if it is
+  //: pressed anyway, rather than emptying the selection and selecting nothing.
+  if (!sh[side]) {
+    toast('There are no ' + side + ' rows in this list to select', 'info');
+    return;
+  }
+  //: Replace, not add to: a row that is ticked but not drawn (inside a site
+  //: that is collapsed) would otherwise ride along in a "cloud side" selection
+  //: that now also held local rows, and the count would be wrong.
+  selected.clear();
+  lastChkIndex = null;
   document.querySelectorAll('.rowchk').forEach(b => {
     const k = b.dataset.k || '';
     const d = rowData[k];
     const on = !!(d && d.kind === side);
     b.checked = on;
-    if (on) selected.add(k); else selected.delete(k);
+    if (on) selected.add(k);
   });
-  const sa = document.getElementById('selAll'); if (sa) sa.checked = false;
   updateBulkBar();
 }
+/* What is ticked, as the Select menu describes it. `active` names the
+   selection when it is exactly one thing the menu offers - everything drawn,
+   or the whole of one side - and is '' for any other selection (some rows, a
+   hand-picked few, or ticks that are not on screen). The menu reads this so
+   that what it shows cannot disagree with what the bulk bar will act on. */
+function selectionShape() {
+  const boxes = Array.from(document.querySelectorAll('.rowchk'));
+  const s = { total: boxes.length, ticked: 0, cloud: 0, cloudTicked: 0,
+              local: 0, localTicked: 0, held: selected.size, active: '' };
+  boxes.forEach(b => {
+    const d = rowData[b.dataset.k || ''];
+    const on = selected.has(b.dataset.k || '');
+    if (on) s.ticked++;
+    if (d && d.kind === 'cloud') { s.cloud++; if (on) s.cloudTicked++; }
+    if (d && d.kind === 'local') { s.local++; if (on) s.localTicked++; }
+  });
+  //: `held` counts every selected key, drawn or not. A selection that holds
+  //: more than the drawn rows is not "everything" or "one side".
+  const exact = s.held === s.ticked;
+  if (exact && s.total > 0 && s.ticked === s.total) s.active = 'all';
+  else if (exact && s.cloud > 0 && s.cloudTicked === s.cloud && s.ticked === s.cloudTicked) s.active = 'cloud';
+  else if (exact && s.local > 0 && s.localTicked === s.local && s.ticked === s.localTicked) s.active = 'local';
+  return s;
+}
 function refreshSelAll() {
-  const boxes = document.querySelectorAll('.rowchk');
   const sa = document.getElementById('selAll');
-  if (sa) sa.checked = boxes.length > 0 && [...boxes].every(b => b.checked);
+  const sh = selectionShape();
+  if (sa) {
+    sa.checked = sh.active === 'all';
+    //: A selection of part of the list shows the dash, so the box never reads
+    //: as "nothing selected" over a list with ticks in it.
+    sa.indeterminate = sh.held > 0 && sh.active !== 'all';
+  }
+  [['cloud', 'selSideCloud'], ['local', 'selSideLocal']].forEach(([side, id]) => {
+    const btn = document.getElementById(id); if (!btn) return;
+    const has = sh[side] > 0;
+    btn.classList.toggle('is-active', sh.active === side);
+    btn.classList.toggle('is-disabled', !has);
+    btn.setAttribute('aria-pressed', sh.active === side ? 'true' : 'false');
+    btn.setAttribute('aria-disabled', has ? 'false' : 'true');
+  });
+  const none = document.getElementById('selNone');
+  if (none) {
+    none.classList.toggle('is-disabled', sh.held === 0);
+    none.setAttribute('aria-disabled', sh.held === 0 ? 'true' : 'false');
+  }
 }
 /* A <details> menu stays open after a click, leaving it covering the row the
    action just ran on. Close it on any activation inside, and on a click
@@ -8790,6 +8852,7 @@ document.addEventListener('keydown', (ev) => {
 function clearSelection() {
   selected.clear();
   lastChkIndex = null;
+  document.querySelectorAll('.rowchk').forEach(b => { b.checked = false; });
   const sa = document.getElementById('selAll'); if (sa) sa.checked = false;
   updateBulkBar();
 }
@@ -8835,6 +8898,9 @@ function _whyNothingToCopy(items, dir) {
 function updateBulkBar() {
   const n = selected.size;
   document.getElementById('selCount').textContent = n ? n + ' selected' : '';
+  //: Whatever changed the selection, the Select menu follows it. `typeof` for
+  //: the probes that slice this function out on its own.
+  if (typeof refreshSelAll === 'function') refreshSelAll();
 
   /* The selection bar is not there until there is a selection. Half the old
      toolbar only meant anything with something ticked, and it was the half
