@@ -333,8 +333,13 @@
           </div>
 
           <div class="ar-nest">
-            <label class="ar-check-row"><input type="checkbox" id="arGroupColor"> Group by colour</label>
-            <div class="ar-scope-desc" id="arGroupColorNote"></div>
+            <div class="ar-field-lbl">Group by</div>
+            <select id="arGroupBy">
+              <option value="" selected>Nothing</option>
+              <option value="color">Colour</option>
+              <option value="model">AP model</option>
+            </select>
+            <div class="ar-scope-desc" id="arGroupByNote"></div>
           </div>
 
           <div class="ar-colorseq" id="arColorPanel" hidden></div>

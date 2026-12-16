@@ -48,11 +48,20 @@ const WD = {};
 eval(cut(shared, '  WD.EKAHAU_COLORS = {', '  /* ── Legibility on a user-chosen'));
 
 const block = slice('/* ── Ekahau color palette', '/* ── naming mode')
-            + slice('  /* Group APs by colour and put the groups', '  /* Proximity:');
-
-// Within a colour group the spatial ordering does the work; these tests are
-// about which group comes first, so the inner sort is held constant.
-globalThis.sortAPs = (a) => a.slice();
+            + slice('  /* What an AP is grouped on.', '  // Ekahau\'s own word for the colour')
+            + slice('  /* Group APs and put the groups', '  /* Proximity:')
+            // These tests are about which group comes first, so the spatial
+            // ordering inside a group is held constant: file order.
+            + `
+var _colorOrder = [], _modelOrder = [];
+function sortAPs(a) { return a.slice(); }
+function groupByColor(aps, order) { return groupAPs(aps, 'color', order); }
+function sortByColorGroup(aps, order) {
+  var g = groupAPs(aps, 'color', order), out = [];
+  g.keys.forEach(function (k) { g.groups[k].forEach(function (a) { out.push(a); }); });
+  return out;
+}
+`;
 
 const failures = [];
 function check(what, cond) { if (!cond) failures.push(what); }
@@ -272,12 +281,12 @@ class TheSequenceIsArrangeable(unittest.TestCase):
 
     def setUp(self):
         self.source = AP_JS.read_text(encoding="utf-8")
-        start = self.source.index("function syncColorOrder()")
+        start = self.source.index("function syncGroupOrder(dim)")
         self.block = self.source[start:self.source.index("window.arRenderColorPanel")]
 
     def test_a_colour_can_be_moved_past_another(self):
-        self.assertIn("function moveColor(from, to)", self.source)
-        self.assertIn("_colorOrder.splice(to, 0, item)", self.source)
+        self.assertIn("function moveGroup(from, to)", self.source)
+        self.assertIn("order.splice(to, 0, item)", self.source)
 
     def test_it_is_the_gesture_quick_walls_already_taught(self):
         """Quick Walls reorders its hotkey slots by dragging the row itself.
@@ -329,8 +338,8 @@ class TheSequenceIsArrangeable(unittest.TestCase):
     def test_the_list_holds_only_colours_the_project_uses(self):
         """Twelve swatches for a four-colour project is noise, and a saved
         sequence from another job would show colours that are not there."""
-        self.assertIn("projectColors()", self.block)
-        self.assertIn("_colorOrder.filter", self.block)
+        self.assertIn("projectGroups(dim)", self.block)
+        self.assertIn("order.filter", self.block)
 
     def test_each_row_shows_how_many_aps_carry_that_colour(self):
         self.assertIn("ar-cseq-ct", self.block)
@@ -346,7 +355,7 @@ class TheSequenceIsArrangeable(unittest.TestCase):
     def test_the_first_run_order_is_alphabetical(self):
         """Ekahau's palette order is arbitrary to someone reading a list. This
         is only ever the starting point - once dragged, his order persists."""
-        self.assertIn("colorLabel(a).localeCompare(colorLabel(b)", self.source)
+        self.assertIn("groupLabel(a, dim).localeCompare(groupLabel(b, dim)", self.source)
         self.assertNotIn("return colorSortKey(a) - colorSortKey(b);", self.source)
 
     def test_the_labels_are_ekahau_s_own_words(self):
@@ -387,7 +396,7 @@ class TheSequenceIsArrangeable(unittest.TestCase):
     def test_added_is_only_flagged_against_an_order_he_actually_had(self):
         """On a first run every colour is new, so badging all of them says
         nothing."""
-        self.assertIn("var hadOrder = _colorOrder.length > 0;", self.block)
+        self.assertIn("var hadOrder = order.length > 0;", self.block)
         self.assertIn("if (hadOrder) added.push(c.key);", self.block)
 
     def test_a_colour_the_saved_order_does_not_cover_is_appended_and_named(self):

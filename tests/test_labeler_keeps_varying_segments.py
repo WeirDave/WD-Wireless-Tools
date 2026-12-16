@@ -258,7 +258,7 @@ class TheSegmentTypeSurvivesBeingSaved(unittest.TestCase):
           globalThis.document = { getElementById: function () { return { value: '-' }; } };
           globalThis.$ = function () { return { value: '-' }; };
           globalThis._mode = 'structured'; globalThis._scope = 'all';
-          globalThis._nesting = 'floor'; globalThis._colorOrder = [];
+          globalThis._nesting = 'floor'; globalThis._colorOrder = []; globalThis._modelOrder = [];
           _segments = read.segments;
           var saved = JSON.parse(JSON.stringify(getSettings().segments));
 
@@ -283,7 +283,7 @@ class TheSegmentTypeSurvivesBeingSaved(unittest.TestCase):
           globalThis.document = { getElementById: function () { return { value: '-' }; } };
           globalThis.$ = function () { return { value: '-' }; };
           globalThis._mode = 'structured'; globalThis._scope = 'all';
-          globalThis._nesting = 'floor'; globalThis._colorOrder = [];
+          globalThis._nesting = 'floor'; globalThis._colorOrder = []; globalThis._modelOrder = [];
           _segments = read.segments;
           var saved = JSON.parse(JSON.stringify(getSettings().segments));
           var after = nameEach(saved.map(reload), """ + json.dumps(entries(VARYING)) + """);

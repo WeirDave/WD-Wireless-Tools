@@ -2073,16 +2073,24 @@ does not flood the plan on the way.
 If a new survey has to match names from an earlier one, check the preview
 against the existing names before downloading.
 
-### Group by colour
+### Group by
 
-Tick **Group by colour**, under the ordering, to number every AP of one colour
-before moving to the next, using the colour you gave each AP in Ekahau. It is
-off until ticked. Each colour is numbered in the ordering chosen above it: rows,
+**Group by**, under the ordering, numbers every AP of one group before moving
+to the next. It is **Nothing** until changed. Choose **Colour**, the colour you
+gave each AP in Ekahau, or **AP model**, the vendor and model Ekahau holds for
+each AP. Each group is numbered in the ordering chosen above it: rows,
 columns, zigzag, clockwise or nearest neighbour. Rows and columns are the same
-ones for every colour, the ones drawn on the plan. With **Nearest Neighbor**,
-each colour starts at its AP nearest the top left, and clicking an AP starts
-that AP's colour there. **Manual** numbers in click order, so the box is greyed
-out while Manual is chosen.
+ones for every group, the ones drawn on the plan. With **Nearest Neighbor**,
+each group starts at its AP nearest the top left, and clicking an AP starts
+that AP's group there. **Manual** numbers in click order, so **Group by** is
+greyed out while Manual is chosen.
+
+With **AP model**, **Number the models in this order** lists every model in the
+project as *Vendor · Model* with how many APs carry it. It starts alphabetical,
+with APs that have no model last as **Unknown model**, and is dragged to
+reorder in the same way. Colour and model each keep their own saved order.
+
+With **Colour**:
 
 - **Number the colours in this order** lists every colour in the project by
   Ekahau's name — Clear, Yellow, Orange, Red, Pink, Violet, Blue, Gray, Green,
@@ -2092,7 +2100,8 @@ out while Manual is chosen.
   did not cover is added at the end and marked *added*.
 - **Across floors** (projects with more than one floor):
   - **Finish each floor** — floor 1's colours in your order, then floor 2's.
-  - **Colour through building** — every blue on every floor, then every green.
+  - **Colour through building** (**Model through building** when grouping by
+    AP model) — every blue on every floor, then every green.
     This switches Numbering to **Continuous** and locks **Restart each floor**,
     because one colour carried through the building has already used the
     per-floor counter.

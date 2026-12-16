@@ -1,4 +1,4 @@
-"""AP Labeler: grouping by colour keeps the chosen direction.
+"""AP Labeler: grouping by colour or AP model keeps the chosen direction.
 
 "By Colour Groups" was an entry in the Ordering list, so choosing it gave up
 the direction. Each colour was walked from whichever AP sat highest on the
@@ -25,12 +25,13 @@ function colorKey(c) { return c || '__none'; }
 function colorSortKey() { return 0; }
 var S = { floors: [], aps: [], imageRes: {}, startAp: {}, manualOrder: [] };
 function $(id) { return id === 'arSpacing' ? { value: '' } : null; }
-var _nesting = 'floor', _scope = 'all', _colorOrder = ['blue', 'green'];
+var _nesting = 'floor', _scope = 'all', _colorOrder = ['blue', 'green'], _modelOrder = [];
 var MIN_SPACING_PX = 10;
 eval(load([
   '  function getFloorAPs(', '  function spacingPx(', '  function getSpacingUnits(',
-  '  function sortAPs(', '  function sortManual(', '  function groupByColor(',
-  '  function sortByColorGroup(', '  function sortProximity(', '  function dist2(',
+  '  function sortAPs(', '  function sortManual(', '  function modelKey(',
+  '  function groupKeyOf(', '  function modelLabel(', '  function orderFor(',
+  '  function groupAPs(', '  function sortByGroup(', '  function sortProximity(', '  function dist2(',
   '  function dist(', '  function startCorner(', '  function greedyWalk(',
   '  function twoOpt(', '  function orOpt(', '  function spliceCost(',
   '  function sortSnake(', '  function bandsOf(', '  function sortByRow(',
@@ -55,7 +56,7 @@ function grid(fl) {
 }
 var FLOOR = { id: 'f1', width: 1000, height: 800 };
 function ids(list) { return list.map(function (a) { return a.id; }).join(' '); }
-function grouped(method, aps) { return ids(sortAPs(aps || grid(), method, FLOOR, true)); }
+function grouped(method, aps, dim) { return ids(sortAPs(aps || grid(), method, FLOOR, dim || 'color')); }
 """
 
 
@@ -117,7 +118,7 @@ class EveryOrderingAppliesInsideAColourTests(unittest.TestCase):
 
 
 @unittest.skipUnless(shutil.which("node"), "node is not installed")
-class TheSequenceUsesTheTickTests(unittest.TestCase):
+class TheSequenceUsesGroupByTests(unittest.TestCase):
 
     def _run(self, nesting, settings):
         return run_node(HARNESS + r"""
@@ -128,19 +129,78 @@ console.log(JSON.stringify(buildSequence(%s).map(function (s) { return s.ap.id; 
 """ % (json.dumps(nesting), json.dumps(settings)))
 
     def test_finishing_each_floor(self):
-        got = self._run("floor", {"order": "row-rtl", "groupColor": True})
+        got = self._run("floor", {"order": "row-rtl", "groupBy": "color"})
         self.assertEqual(got[:4], ["f1A3", "f1A1", "f1B3", "f1B1"], got)
         self.assertEqual(got[12:14], ["f2A3", "f2A1"], got)
 
     def test_one_colour_through_the_building_in_the_chosen_direction(self):
-        got = self._run("color", {"order": "row-rtl", "groupColor": True})
+        got = self._run("color", {"order": "row-rtl", "groupBy": "color"})
         self.assertEqual(got[:2], ["f1A3", "f1A1"], got)
         self.assertEqual(got[6:8], ["f2A3", "f2A1"], got)
         self.assertEqual(got[12:14], ["f1A4", "f1A2"], got)
 
-    def test_without_the_tick_colour_is_ignored_even_if_nesting_was_left_on(self):
-        got = self._run("color", {"order": "row-ltr", "groupColor": False})
+    def test_without_grouping_colour_is_ignored_even_if_nesting_was_left_on(self):
+        got = self._run("color", {"order": "row-ltr", "groupBy": ""})
         self.assertEqual(got[:4], ["f1A1", "f1A2", "f1A3", "f1A4"], got)
+
+
+#: Two invented models, split by column; an AP with no model at all.
+MODELS = r"""
+var ZW1 = 'Zed\u0000ZW-100', ZW2 = 'Zed\u0000ZW-200';
+function modelGrid() {
+  var aps = grid();
+  aps.forEach(function (a) {
+    var col = a.id.slice(1);
+    a.vendor = 'Zed'; a.model = col === '2' ? 'ZW-200' : 'ZW-100';
+  });
+  var bare = aps.filter(function (a) { return a.id === 'C4'; })[0];
+  bare.vendor = ''; bare.model = '';
+  return aps;
+}
+"""
+
+
+@unittest.skipUnless(shutil.which("node"), "node is not installed")
+class GroupByModelTests(unittest.TestCase):
+
+    def _run(self, expression):
+        return run_node(HARNESS + MODELS + "console.log(JSON.stringify(%s));" % expression)
+
+    def test_a_model_is_its_vendor_and_model_together(self):
+        got = self._run(r"""[modelKey({ vendor: 'Zed', model: 'ZW-100' }),
+          modelKey({ vendor: 'Other', model: 'ZW-100' }), modelKey({}),
+          modelLabel(modelKey({ vendor: 'Zed', model: 'ZW-100' })),
+          modelLabel(modelKey({ vendor: 'Zed' })), modelLabel(modelKey({ model: 'ZW-100' })),
+          modelLabel('')]""")
+        self.assertNotEqual(got[0], got[1])
+        self.assertEqual(got[2], "")
+        self.assertEqual(got[3:], ["Zed · ZW-100", "Zed · Unknown model", "ZW-100", "Unknown model"])
+
+    def test_the_chosen_model_comes_first_then_the_rows_run_in_the_chosen_direction(self):
+        got = self._run(r"""(_modelOrder = [ZW2, ZW1],
+          grouped('row-ltr', modelGrid(), 'model'))""")
+        # ZW-200 is the second column only (A2 B2 C2); the unmodelled AP, C4,
+        # is last of the other model's rows.
+        self.assertEqual(got, "A2 B2 C2 A1 A3 A4 B1 B3 B4 C1 C3 C4")
+
+    def test_an_ap_with_no_model_is_last_unless_placed(self):
+        got = self._run("(_modelOrder = [], grouped('row-ltr', modelGrid(), 'model'))").split(" ")
+        self.assertEqual(got[-1], "C4", got)
+        placed = self._run("(_modelOrder = ['', ZW1, ZW2], grouped('row-ltr', modelGrid(), 'model'))").split(" ")
+        self.assertEqual(placed[0], "C4", placed)
+
+    def test_a_model_is_carried_through_the_building(self):
+        got = run_node(HARNESS + MODELS + r"""
+S.floors = [{ id: 'f1', width: 1000, height: 800 }, { id: 'f2', width: 1000, height: 800 }];
+S.aps = [];
+['f1', 'f2'].forEach(function (fl) {
+  modelGrid().forEach(function (a) { a.id = fl + a.id; a.floorPlanId = fl; S.aps.push(a); });
+});
+_nesting = 'color'; _modelOrder = [ZW2, ZW1];
+console.log(JSON.stringify(buildSequence({ order: 'row-ltr', groupBy: 'model' })
+  .map(function (s) { return s.ap.id; }).slice(0, 8)));
+""")
+        self.assertEqual(got, ["f1A2", "f1B2", "f1C2", "f2A2", "f2B2", "f2C2", "f1A1", "f1A3"])
 
 
 @unittest.skipUnless(shutil.which("node"), "node is not installed")

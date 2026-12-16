@@ -77,8 +77,9 @@
   var _nesting = 'floor';
   // What was read out of the loaded project, for the note. Null when nothing.
   var _inferred = null;
-  // The colour sequence for Group by colour, newest choice last.
+  // The sequences for Group by, newest choice last: one per kind of group.
   var _colorOrder = [];
+  var _modelOrder = [];
 
   /* ── segment builder model ──────────────────────────────────────── */
   var _segments = [
@@ -225,29 +226,37 @@
       t.classList.toggle('active', t.getAttribute('data-nest') === n);
     });
     var forced = syncScopeLock();   // calls updateAll() itself when it forces
-    var desc = $('arNestDesc');
-    if (desc) {
-      desc.textContent = n === 'color'
-        ? 'Every blue in the building, then every green, then every grey. One continuous sequence — a per-floor counter cannot survive leaving a floor and coming back.'
-        : 'Floor 1’s colours in your order, then floor 2’s, and so on. Each floor is finished before the next.';
-    }
-    if (forced) toast('Numbering set to Continuous — colour-through-building is one continuous sequence', 'info');
+    $('arNestDesc').textContent = '';
+    syncNestPanel();
+    if (forced) toast('Numbering set to Continuous — ' + groupNoun(groupByNow() || 'color') + '-through-building is one continuous sequence', 'info');
     if (!forced) updateAll();
   };
 
-  /* Colour through the building is in force only while grouping is on and the
-     order is not Manual. Returns true when it had to move Numbering. */
-  function colorMajorFor(settings) {
-    return !!settings.groupColor && settings.order !== 'manual' && _nesting === 'color';
+  /* What is being grouped on, in the words the panel uses. */
+  function groupNoun(dim) { return dim === 'model' ? 'model' : 'colour'; }
+
+  /* The kind of group in force, or '' for none. Manual numbers in click order,
+     so it never groups. */
+  function groupByNow() {
+    var el = $('arGroupBy');
+    return el && !isManual() ? el.value : '';
   }
 
+  /* One group carried through the building is in force only while grouping is
+     on and the order is not Manual. */
+  function colorMajorFor(settings) {
+    return !!settings.groupBy && settings.order !== 'manual' && _nesting === 'color';
+  }
+
+  /* Returns true when it had to move Numbering. */
   function syncScopeLock() {
-    var on = colorMajorFor({ groupColor: $('arGroupColor').checked, order: $('arOrder').value });
+    var on = colorMajorFor({ groupBy: $('arGroupBy').value, order: $('arOrder').value });
+    var noun = groupNoun($('arGroupBy').value);
     document.querySelectorAll('#arScopeTabs .ar-scope-tab').forEach(function (t) {
       var lock = (on && t.getAttribute('data-scope') === 'perFloor');
       t.disabled = lock;
       t.title = lock
-        ? 'Not available while numbering a colour through the whole building — the sequence leaves each floor and comes back.'
+        ? 'Not available while numbering one ' + noun + ' through the whole building — the sequence leaves each floor and comes back.'
         : '';
     });
     if (on && _scope === 'perFloor') {
@@ -262,15 +271,19 @@
     if (!panel) return;
     // Nothing to nest on a single-floor project.
     var multiFloor = (S.floors || []).length > 1;
-    panel.hidden = !($('arGroupColor').checked && !isManual() && multiFloor);
+    var dim = groupByNow();
+    panel.hidden = !(dim && multiFloor);
+    if (panel.hidden) return;
+    var noun = groupNoun(dim);
+    var through = document.querySelector('#arNestTabs [data-nest="color"]');
+    if (through) through.textContent = noun.charAt(0).toUpperCase() + noun.slice(1) + ' through building';
     // The description explains what the active choice does, so it has to say
     // something before anyone has clicked anything.
-    var desc = $('arNestDesc');
-    if (!panel.hidden && desc && !desc.textContent) {
-      desc.textContent = _nesting === 'color'
-        ? 'Every blue in the building, then every green, then every grey. One continuous sequence — a per-floor counter cannot survive leaving a floor and coming back.'
-        : 'Floor 1’s colours in your order, then floor 2’s, and so on. Each floor is finished before the next.';
-    }
+    $('arNestDesc').textContent = _nesting === 'color'
+      ? (dim === 'model'
+          ? 'Every AP of one model in the building, then the next model. One continuous sequence — a per-floor counter cannot survive leaving a floor and coming back.'
+          : 'Every blue in the building, then every green, then every grey. One continuous sequence — a per-floor counter cannot survive leaving a floor and coming back.')
+      : 'Floor 1’s ' + noun + 's in your order, then floor 2’s, and so on. Each floor is finished before the next.';
   }
 
   /* The number that goes into a name for this floor.
@@ -1055,12 +1068,19 @@
     };
   }
 
+  /* What a saved pattern groups by. Before "Group by" it was a tick box for
+     colour (groupColor), and before that an entry in the Ordering list. */
+  function savedGroupBy(s) {
+    if (s.groupBy != null) return s.groupBy;
+    return (s.groupColor || s.order === 'by-color') ? 'color' : '';
+  }
+
   function ownPatternFrom(s) {
     var mine = _ownPattern || {};
     return {
       segments: segmentsFromSettings(s) || mine.segments,
       sepS: s.sepS != null ? s.sepS : mine.sepS,
-      scope: s.nesting === 'color' && (s.groupColor || s.order === 'by-color')
+      scope: s.nesting === 'color' && savedGroupBy(s)
         ? 'all' : (s.scope || mine.scope)
     };
   }
@@ -1080,7 +1100,7 @@
     _segments = JSON.parse(JSON.stringify(_ownPattern.segments));
     var sel = $('arSepStructured');
     if (sel && _ownPattern.sepS != null) sel.value = _ownPattern.sepS;
-    if (!colorMajorFor({ groupColor: $('arGroupColor').checked, order: $('arOrder').value })) {
+    if (!colorMajorFor({ groupBy: $('arGroupBy').value, order: $('arOrder').value })) {
       arSetScope(_ownPattern.scope);
     }
     _inferred = null;
@@ -1112,8 +1132,9 @@
       scope:     _scope,
       nesting:   _nesting,
       order:     $('arOrder').value,
-      groupColor: $('arGroupColor').checked,
+      groupBy:   $('arGroupBy').value,
       colorOrder: _colorOrder.slice(),
+      modelOrder: _modelOrder.slice(),
       segments:  _segments.map(function (s) {
         var o = { type: s.type };
         if (s.type === 'text')    o.value = s.value || '';
@@ -1173,7 +1194,7 @@
     if (s.order) {
       var wasEntry = s.order === 'by-color';
       $('arOrder').value = wasEntry ? 'proximity' : s.order;
-      $('arGroupColor').checked = wasEntry || !!s.groupColor;
+      $('arGroupBy').value = savedGroupBy(s);
     }
     if (s.nesting) arSetNesting(s.nesting);
     if (s.scope) arSetScope(s.scope);
@@ -1181,6 +1202,7 @@
     // stale saved scope from before the two were ever combined.
     syncScopeLock();
     if (Array.isArray(s.colorOrder)) _colorOrder = s.colorOrder.slice();
+    if (Array.isArray(s.modelOrder)) _modelOrder = s.modelOrder.slice();
     var segs = segmentsFromSettings(s);
     if (segs) { _segments = segs; renderSegments(); }
     if (s.sepS != null)     $('arSepStructured').value = s.sepS;
@@ -1352,6 +1374,8 @@
           y: coord.y || 0,
           floorPlanId: loc.floorPlanId || null,
           color: ap.color || null,
+          vendor: ap.vendor || '',
+          model: ap.model || '',
           _idx: i
         };
       });
@@ -1520,12 +1544,12 @@
     return (px / imgPx) * dim;
   }
 
-  /* `grouped` numbers colour by colour, each colour in the chosen method.
+  /* `grouped` ('color' or 'model') numbers group by group, each in the chosen method.
      `among` is every AP on the floor when `aps` is one colour of it: rows,
      columns and the centre of the plan are read off the whole floor. */
   function sortAPs(aps, method, floor, grouped, among) {
     if (!aps.length) return [];
-    if (grouped && method !== 'manual') return sortByColorGroup(aps, _colorOrder, method, floor);
+    if (grouped && method !== 'manual') return sortByGroup(aps, grouped, method, floor);
     var sorted = aps.slice();
     switch (method) {
       case 'row-ltr':   return sortByRow(sorted, false, floor, among);
@@ -1595,13 +1619,13 @@
     if (!on) return;
     var id = S.startAp[S.currentFloor];
     var ap = id && S.aps.find(function (a) { return a.id === id; });
-    var byColour = $('arGroupColor').checked;
+    var byColour = !!groupByNow();
     $('arStartText').textContent = ap
       ? (byColour
-          ? ap.name + ' (ringed on the plan) starts its colour. The other colours start at their AP nearest the top-left.'
+          ? ap.name + ' (ringed on the plan) starts its group. The other groups start at their AP nearest the top-left.'
           : 'Starts at ' + ap.name + ' (ringed on the plan) and moves to the nearest unnumbered AP each time.')
       : (byColour
-          ? 'Auto: each colour starts at its AP nearest the top-left. Click an AP on the plan to start its colour there instead.'
+          ? 'Auto: each group starts at its AP nearest the top-left. Click an AP on the plan to start its group there instead.'
           : 'Auto: starts at the AP nearest the top-left. Click any AP on the plan to start there instead.');
     $('arStartReset').hidden = !ap;
   }
@@ -1735,139 +1759,164 @@
     $('arManualClearFloor').disabled = !S.currentFloor || !manualOnFloor(S.currentFloor).length;
   }
 
-  /* The checkbox stays on screen in Manual, greyed with the reason, and keeps
-     its tick for when the order changes back. */
-  function updateGroupColorControl() {
+  /* The control stays on screen in Manual, greyed with the reason, and keeps
+     its choice for when the order changes back. */
+  function updateGroupByControl() {
     var manual = isManual();
-    $('arGroupColor').disabled = manual;
-    $('arGroupColorNote').textContent = manual
+    var dim = $('arGroupBy').value;
+    $('arGroupBy').disabled = manual;
+    $('arGroupByNote').textContent = manual
       ? 'Not used with Manual: APs are numbered in the order clicked.'
-      : ($('arGroupColor').checked
-          ? 'One colour is numbered completely before the next, each in the order chosen above.'
+      : (dim
+          ? 'One ' + groupNoun(dim) + ' is numbered completely before the next, each in the order chosen above.'
           : '');
   }
 
-  /* Number colour group by colour group, in the order the engineer chose.
+  /* Number group by group, in the order the engineer chose.
 
      The sequence is theirs because it mirrors how the work is actually done -
-     hang all the blues, come back for the oranges - and no fixed palette order
-     can know which colour means what on this job.
+     hang all the blues, come back for the oranges; mount every one of a model
+     before opening the next box - and nothing fixed can know which comes first
+     on this job.
 
-     Colours present in the project but not placed in the sequence follow it, in
-     palette order, so nothing is silently dropped. APs with no colour are
-     numbered last: they are the ones nobody marked, and putting them first
-     would push the deliberate groups down the sequence.
+     Groups present in the project but not placed in the sequence follow it
+     (colours in palette order, models alphabetically), so nothing is silently
+     dropped. APs with no colour, and APs with no model, are numbered last:
+     they are the ones nobody marked, and putting them first would push the
+     deliberate groups down the sequence.
 
      Within a group the chosen spatial ordering does the work - this changes
      which APs are handed to the numbering pass and in what order, nothing else. */
-  /* ── colour sequence panel ──────────────────────────────────────
-     Only the colours actually in the project are offered. Showing all ten
-     Ekahau colours would mostly be a list of things this job does not use. */
-  /* Every colour the project uses, Clear included.
 
-     Clear is the first entry in Ekahau's Mark menu and he orders by it - "blue,
-     then orange, then white/clear". It was being counted as "no colour set" and
-     pinned to the end, which is the one place he could not move it to. An AP
-     set to Clear and an AP never marked are the same thing in the file, so
-     they are one row. */
-  function projectColors() {
+  /* What an AP is grouped on. A model is its vendor and model together, as the
+     Report keys them: two vendors can sell a part with the same name. */
+  function modelKey(ap) {
+    var v = String(ap.vendor || '').trim(), m = String(ap.model || '').trim();
+    return v || m ? v + '\u0000' + m : '';
+  }
+
+  function groupKeyOf(ap, dim) {
+    return dim === 'model' ? modelKey(ap) : colorKey(ap.color);
+  }
+
+  // Ekahau's own word for the colour, from the shared table.
+  function colorLabel(key) { return WD.ekahauColorName(key); }
+
+  // As the Report writes a model: "Vendor · Model", never a bare separator.
+  function modelLabel(key) {
+    if (!key) return 'Unknown model';
+    var cut = key.indexOf('\u0000');
+    var v = key.slice(0, cut), m = key.slice(cut + 1);
+    if (v && m) return v + ' · ' + m;
+    if (v) return v + ' · Unknown model';
+    return m;
+  }
+
+  function groupLabel(key, dim) { return dim === 'model' ? modelLabel(key) : colorLabel(key); }
+
+  function orderFor(dim) { return dim === 'model' ? _modelOrder : _colorOrder; }
+
+  /* ── group sequence panel ───────────────────────────────────────
+     Only the groups actually in the project are offered. Showing all ten
+     Ekahau colours would mostly be a list of things this job does not use.
+
+     Every colour the project uses, Clear included. Clear is the first entry in
+     Ekahau's Mark menu and he orders by it - "blue, then orange, then
+     white/clear". It was being counted as "no colour set" and pinned to the
+     end, which is the one place he could not move it to. An AP set to Clear
+     and an AP never marked are the same thing in the file, so they are one
+     row. */
+  function projectGroups(dim) {
     var seen = {};
     (S.aps || []).forEach(function (ap) {
-      var k = colorKey(ap.color);
+      var k = groupKeyOf(ap, dim);
       seen[k] = (seen[k] || 0) + 1;
     });
     /* Alphabetical by name, because that is a place to start looking rather
        than an order anyone wants: Ekahau's palette order is arbitrary to
        someone reading a list, and the whole point is that he drags it into
        the order the work is actually done in. Only ever the first-run
-       default - once he has dragged, his order is what persists. */
+       default - once he has dragged, his order is what persists. An unknown
+       model is last, where an unmarked AP belongs. */
     return Object.keys(seen).sort(function (a, b) {
-      return colorLabel(a).localeCompare(colorLabel(b), undefined,
-                                         { sensitivity: 'base' });
+      if (dim === 'model' && (a === '' || b === '')) return (a === '' ? 1 : 0) - (b === '' ? 1 : 0);
+      return groupLabel(a, dim).localeCompare(groupLabel(b, dim), undefined,
+                                              { sensitivity: 'base' });
     }).map(function (k) { return { key: k, count: seen[k] }; });
   }
 
-  /* Ekahau's own name for the colour where the project gives one. A custom
-     hex has no name, so it is labelled as what it is rather than shown as a
-     bare code - "#c0ffee" in a list you are meant to be putting in order
-     tells you nothing about which one it is. */
-  // Ekahau's own word for the colour, from the shared table.
-  function colorLabel(key) { return WD.ekahauColorName(key); }
+  /* The sequence is one list per kind of group, holding every group the
+     project actually uses, in the order they will be numbered. Drag a row, or
+     use the arrows. Nothing to add because nothing is missing, nothing to
+     remove because every AP has to be numbered - the only question is what
+     comes first.
 
-  /* The colour sequence.
-
-     This was a picker: click a colour to append it, click x to take it out,
-     and anything not picked trailed along afterwards in Ekahau's palette
-     order. So the only way to get blue, yellow, green, grey was to remove
-     everything and re-add it in that order, and there was no way to move one
-     colour past another at all.
-
-     It is one list now, holding every colour the project actually uses, in
-     the order they will be numbered. Drag a row, or use the arrows. Nothing
-     to add because nothing is missing, nothing to remove because every AP has
-     to be numbered - the only question is what comes first. */
-
-  /* Reconcile the saved sequence with the colours this project really has.
-     Returns the keys that had to be appended so the panel can say so: a
-     colour quietly landing at the end would still be numbered, just not where
-     he expected, which is the sort of thing nobody notices until the labels
-     are printed. */
-  function syncColorOrder() {
-    var present = projectColors();
+     Reconcile the saved sequence with the groups this project really has.
+     Returns the keys that had to be appended so the panel can say so: a group
+     quietly landing at the end would still be numbered, just not where he
+     expected, which is the sort of thing nobody notices until the labels are
+     printed. */
+  function syncGroupOrder(dim) {
+    var present = projectGroups(dim);
     var byKey = {};
     present.forEach(function (c) { byKey[c.key] = c.count; });
+    var order = orderFor(dim);
 
-    // A sequence carried over from another job may name colours this project
+    // A sequence carried over from another job may name groups this project
     // does not use. Those are dropped rather than shown as phantom rows.
     // With no project open there is nothing to reconcile against, and the saved
     // sequence usually arrives then: filtering here emptied it.
     if (present.length) {
-      _colorOrder = _colorOrder.filter(function (k) { return byKey[k] != null; });
+      order = order.filter(function (k) { return byKey[k] != null; });
     }
 
     /* "Added" only means something against an order he actually had. On a
-       first run the sequence is empty, so every colour is new and badging all
+       first run the sequence is empty, so every group is new and badging all
        of them says nothing - the alphabetical starting order is the story
        there, not a list of surprises. */
-    var hadOrder = _colorOrder.length > 0;
+    var hadOrder = order.length > 0;
     var added = [];
     present.forEach(function (c) {
-      if (_colorOrder.indexOf(c.key) < 0) {
-        _colorOrder.push(c.key);
+      if (order.indexOf(c.key) < 0) {
+        order.push(c.key);
         if (hadOrder) added.push(c.key);
       }
     });
-    return { present: present, byKey: byKey, added: added, hadOrder: hadOrder };
+    if (dim === 'model') _modelOrder = order; else _colorOrder = order;
+    return { present: present, byKey: byKey, added: added, hadOrder: hadOrder, order: order };
   }
 
-  function moveColor(from, to) {
-    if (to < 0 || to >= _colorOrder.length || from === to) return;
-    var item = _colorOrder.splice(from, 1)[0];
-    _colorOrder.splice(to, 0, item);
+  function moveGroup(from, to) {
+    var order = orderFor($('arGroupBy').value);
+    if (to < 0 || to >= order.length || from === to) return;
+    var item = order.splice(from, 1)[0];
+    order.splice(to, 0, item);
     updateAll();
   }
 
-  function renderColorPanel() {
+  function renderGroupPanel() {
     var panel = $('arColorPanel');
     if (!panel) return;
-    var on = $('arGroupColor').checked && !isManual();
-    panel.hidden = !on;
-    updateGroupColorControl();
+    var dim = groupByNow();
+    panel.hidden = !dim;
+    updateGroupByControl();
     syncNestPanel();
-    if (!on) return;
+    if (!dim) return;
+    var noun = groupNoun(dim);
 
-    var state = syncColorOrder();
+    var state = syncGroupOrder(dim);
     if (!state.present.length) {
       panel.innerHTML = '<div class="ar-col-note">No AP in this project has a ' +
-        'colour set, so every AP is numbered by the order above alone.</div>';
+        noun + ' set, so every AP is numbered by the order above alone.</div>';
       return;
     }
 
     var justAdded = {};
     state.added.forEach(function (k) { justAdded[k] = 1; });
-    var last = _colorOrder.length - 1;
+    var order = state.order;
+    var last = order.length - 1;
 
-    /* One draggable tag per colour, the same shape as a Quick Walls hotkey
+    /* One draggable tag per group, the same shape as a Quick Walls hotkey
        slot: colour down the left edge, its place in the order, the name.
 
        It had a grip glyph and a pair of up/down buttons as well. That is two
@@ -1875,32 +1924,35 @@
        up - which is what made ordering four colours feel like work. Grab the
        tag, drop it where you want it. Arrow keys still move the focused one,
        for a narrow window or no mouse, but they are not more chrome on screen. */
-    var rows = _colorOrder.map(function (k, i) {
-      var hex = k === WD.CLEAR_KEY ? WD.CLEAR_HEX : (resolveColor(k) || '#888');
+    var rows = order.map(function (k, i) {
+      // A model has no colour of its own, so its tag is a neutral one.
+      var hex = dim === 'model' ? '#64748b'
+              : (k === WD.CLEAR_KEY ? WD.CLEAR_HEX : (resolveColor(k) || '#888'));
       // The number sits on the colour itself, the way it does on the plan, so
       // it needs real ink: a number on Ekahau green in white cannot be read.
       var ink = WD.readableOn(hex);
       var ring = WD.outlineOn(hex);
+      var name = groupLabel(k, dim);
       return '<div class="ar-cseq-row" data-i="' + i + '"' +
         ' tabindex="0" role="listitem" style="--cseq-color:' + escAttr(hex) + '"' +
         ' title="Drag to reorder"' +
-        ' aria-label="' + escAttr(colorLabel(k)) + ', position ' + (i + 1) +
+        ' aria-label="' + escAttr(name) + ', position ' + (i + 1) +
         ' of ' + (last + 1) + '. Drag to reorder, or use the arrow keys.">' +
         '<span class="ar-cseq-edge"></span>' +
         '<span class="ar-cseq-dot" style="background:' + escAttr(hex) +
           ';color:' + escAttr(ink) + ';border-color:' + escAttr(ring) + '">' + (i + 1) + '</span>' +
-        '<span class="ar-cseq-name">' + esc(colorLabel(k)) + '</span>' +
+        '<span class="ar-cseq-name">' + esc(name) + '</span>' +
         '<span class="ar-cseq-ct">' + state.byKey[k] +
           ' AP' + (state.byKey[k] === 1 ? '' : 's') + '</span>' +
         (justAdded[k] ? '<span class="ar-cseq-new" title="This project uses a ' +
-          'colour your saved order did not cover, so it was added at the end.">' +
+          noun + ' your saved order did not cover, so it was added at the end.">' +
           'added</span>' : '') +
       '</div>';
     }).join('');
 
     var note = '';
     if (state.added.length) {
-      note += state.added.length + ' colour' + (state.added.length === 1 ? '' : 's') +
+      note += state.added.length + ' ' + noun + (state.added.length === 1 ? '' : 's') +
         ' in this project ' + (state.added.length === 1 ? 'was' : 'were') +
         ' not in your saved order, so ' +
         (state.added.length === 1 ? 'it was' : 'they were') +
@@ -1908,13 +1960,16 @@
     }
     // Clear is in the list now, so it needs explaining once rather than a
     // running commentary about APs being pushed to the end.
-    if (state.byKey[WD.CLEAR_KEY]) {
+    if (dim === 'color' && state.byKey[WD.CLEAR_KEY]) {
       note += 'Clear is Ekahau’s own first swatch and it sits in the ' +
         'order wherever you put it — it also covers any AP never marked ' +
         'at all, because the file stores those the same way. ';
     }
+    if (dim === 'model' && state.byKey['']) {
+      note += 'Unknown model is every AP whose file names no model. ';
+    }
     panel.innerHTML =
-      '<div class="ar-cseq-lab">Number the colours in this order' +
+      '<div class="ar-cseq-lab">Number the ' + noun + 's in this order' +
         (state.hadOrder ? '' : ' <span class="ar-cseq-hint">' +
           '— alphabetical to start; drag to reorder</span>') + '</div>' +
       '<div class="ar-cseq">' + rows + '</div>' +
@@ -1927,7 +1982,7 @@
     WD.mountDragReorder({
       container: panel,
       itemSelector: '.ar-cseq-row',
-      onMove: moveColor,
+      onMove: moveGroup,
     });
     panel.querySelectorAll('.ar-cseq-row').forEach(function (row) {
       var i = parseInt(row.getAttribute('data-i'), 10);
@@ -1936,46 +1991,50 @@
                : e.key === 'ArrowDown' || e.key === 'ArrowRight' ? i + 1 : null;
         if (to == null) return;
         e.preventDefault();
-        moveColor(i, to);
-        // Re-rendered underneath us; keep the colour he is moving in hand.
+        moveGroup(i, to);
+        // Re-rendered underneath us; keep the group he is moving in hand.
         var moved = panel.querySelectorAll('.ar-cseq-row')[Math.max(0,
-          Math.min(_colorOrder.length - 1, to))];
+          Math.min(orderFor(dim).length - 1, to))];
         if (moved) moved.focus();
       });
     });
   }
-  window.arRenderColorPanel = renderColorPanel;
+  window.arRenderColorPanel = renderGroupPanel;
 
   var _colorPanelSyncing = false;
   function syncColorPanelVisibility() {
     if (_colorPanelSyncing) return;
     _colorPanelSyncing = true;
-    try { renderColorPanel(); } finally { _colorPanelSyncing = false; }
+    try { renderGroupPanel(); } finally { _colorPanelSyncing = false; }
   }
 
-  /* Group APs by colour and put the groups in the engineer's chosen order.
+  /* Group APs and put the groups in the engineer's chosen order.
 
-     Split out from sortByColorGroup because the two nestings need the same
-     answer to "which colour comes first" while walking the project in
-     different orders: floor-major asks once per floor, colour-major asks once
-     for the whole building. One implementation of the ordering, two traversals
-     over it. */
-  function groupByColor(aps, colorOrder) {
-    var order = (colorOrder || []).map(function (c) { return String(c).toLowerCase().trim(); });
+     Split out from sortByGroup because the two nestings need the same answer
+     to "which group comes first" while walking the project in different
+     orders: floor-major asks once per floor, group-major asks once for the
+     whole building. One implementation of the ordering, two traversals over
+     it. */
+  function groupAPs(aps, dim, chosen) {
+    // Colour keys are lower case already; a model is matched exactly as saved.
+    var order = (chosen || []).map(function (c) {
+      return dim === 'model' ? String(c) : String(c).toLowerCase().trim();
+    });
     var groups = {};
     aps.forEach(function (ap) {
-      var key = colorKey(ap.color);
+      var key = groupKeyOf(ap, dim);
       if (!groups[key]) groups[key] = [];
       groups[key].push(ap);
     });
     function rank(k) {
       /* Clear is a choice in Ekahau's menu, not a gap, so it takes whatever
          place in the sequence he gives it. Only when he has not placed it
-         does it fall to the end - which is where an unmarked AP belongs. */
+         does it fall to the end - which is where an unmarked AP belongs. An
+         AP with no model is the same: last unless he places it. */
       var i = order.indexOf(k);
       if (i >= 0) return i;                           // chosen sequence first
-      if (k === WD.CLEAR_KEY) return 2e6;             // unplaced: last
-      return 1e6 + colorSortKey(k);                   // then the rest, palette order
+      if (k === (dim === 'model' ? '' : WD.CLEAR_KEY)) return 2e6;   // unplaced: last
+      return 1e6 + (dim === 'model' ? 0 : colorSortKey(k));  // then the rest
     }
     var keys = Object.keys(groups).sort(function (a, b) {
       var d = rank(a) - rank(b);
@@ -1984,11 +2043,11 @@
     return { keys: keys, groups: groups };
   }
 
-  function sortByColorGroup(aps, colorOrder, method, floor) {
-    var g = groupByColor(aps, colorOrder);
+  function sortByGroup(aps, dim, method, floor) {
+    var g = groupAPs(aps, dim, orderFor(dim));
     var result = [];
     g.keys.forEach(function (k) {
-      var one = sortAPs(g.groups[k], method, floor, false, aps);
+      var one = sortAPs(g.groups[k], method, floor, '', aps);
       for (var i = 0; i < one.length; i++) result.push(one[i]);
     });
     return result;
@@ -2328,7 +2387,8 @@
           everyone.push({ floor: floor, ap: ap });
         });
       });
-      var g = groupByColor(everyone.map(function (x) { return x.ap; }), _colorOrder);
+      var g = groupAPs(everyone.map(function (x) { return x.ap; }), settings.groupBy,
+                       orderFor(settings.groupBy));
       var floorOf = {};
       everyone.forEach(function (x) { floorOf[x.ap.id] = x.floor; });
       g.keys.forEach(function (key) {
@@ -2342,7 +2402,7 @@
         S.floors.forEach(function (floor) {
           var here = byFloor[floor.id];
           if (!here) return;
-          sortAPs(here, settings.order, floor, false, getFloorAPs(floor.id)).forEach(function (ap) {
+          sortAPs(here, settings.order, floor, '', getFloorAPs(floor.id)).forEach(function (ap) {
             seq.push({ floor: floor, ap: ap });
           });
         });
@@ -2365,7 +2425,7 @@
       return seq;
     }
     S.floors.forEach(function (floor) {
-      sortAPs(getFloorAPs(floor.id), settings.order, floor, settings.groupColor).forEach(function (ap) {
+      sortAPs(getFloorAPs(floor.id), settings.order, floor, settings.groupBy).forEach(function (ap) {
         seq.push({ floor: floor, ap: ap });
       });
     });
@@ -2549,7 +2609,7 @@
     var pickStart = settings.order === 'proximity';
     renderGuideLines(box, floor, settings.order);
     var floorAPs = getFloorAPs(S.currentFloor);
-    var sorted = sortAPs(floorAPs, settings.order, floor, settings.groupColor);
+    var sorted = sortAPs(floorAPs, settings.order, floor, settings.groupBy);
     S.sorted = sorted;
 
     // Manual mode still draws the APs nobody has clicked yet — you cannot pick
@@ -3023,7 +3083,7 @@
   };
 
   /* ── control listeners ─────────────────────────────────────────── */
-  $('arGroupColor').addEventListener('change', function () {
+  $('arGroupBy').addEventListener('change', function () {
     if (syncScopeLock()) {
       toast('Numbering set to Continuous — colour-through-building is one continuous sequence', 'info');
     } else {
