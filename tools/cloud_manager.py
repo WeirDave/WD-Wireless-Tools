@@ -4960,7 +4960,7 @@ class CloudManager:
 
     def compare_with_cloud(self, local_path, cloud_project_id,
                            progress_cb=None, cloud_mtime=None,
-                           data_only=False):
+                           data_only=False, with_values=False):
         """Is the cloud copy actually different, or only differently dated?
 
         "I don't know why we can't just compare a local file with the cloud
@@ -5024,7 +5024,8 @@ class CloudManager:
                         message="Comparing contents\u2026")
         result = esx_compare.compare_esx(local_bytes, got["esx"],
                                          local_file_stem=src.stem,
-                                         data_only=data_only)
+                                         data_only=data_only,
+                                         with_values=with_values)
         if progress_cb:
             progress_cb(stage="done", current=100, total=100, message="Done.")
         result["cloudProjectId"] = cloud_project_id

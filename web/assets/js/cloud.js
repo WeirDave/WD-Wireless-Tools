@@ -72,7 +72,7 @@ const API_MAP = {
   //: dry run, so a caller that forgets it previews rather than writes.
   reconcile_pairs: ['reconcile_pairs', ['cloudIds', 'dryRun', 'opId']],
   replace_cloud_project: ['replace_cloud_project', ['path', 'cloudId', 'opId', 'overwriteNewer', 'allowShort']],
-  compare_with_cloud: ['compare_with_cloud', ['path', 'cloudId', 'opId', 'cloudMtime', 'dataOnly']],
+  compare_with_cloud: ['compare_with_cloud', ['path', 'cloudId', 'opId', 'cloudMtime', 'dataOnly', 'withValues']],
   set_internal_project_name: ['set_internal_project_name', ['path', 'name', 'opId']],
   list_shares: ['list_shares', ['projectId']],
   add_share: ['add_share', ['projectId', 'email', 'role']],
@@ -4055,11 +4055,14 @@ function pairDataState(r) {
 function verifyPairData(list) {
   if (!list) return;
   const take = (pr) => {
-    if (pairDataState(pr) !== 'pending') return;
+    const state = pairDataState(pr);
+    //: A difference remembered from before this pass has no values with it.
+    const bare = state === 'differs' && (compareResultFor(pr) || {})._pass !== _verifyPass;
+    if (state !== 'pending' && !bare) return;
     const key = _compareKey(pr.cloud.id, pr.local.path);
     if (_verifyPending.has(key)) return;
     _verifyPending.add(key);
-    _verifyQueue.push({ key, pass: _verifyPass, cloudId: pr.cloud.id, path: pr.local.path,
+    _verifyQueue.push({ key, bare, pass: _verifyPass, cloudId: pr.cloud.id, path: pr.local.path,
                         c: Number(pr.cloud.mtime) || 0, l: Number(pr.local.mtime) || 0,
                         size: Number(pr.local.size) || 0 });
   };
@@ -4083,14 +4086,18 @@ async function _verifyWorker() {
     if (job.pass !== _verifyPass) continue;
     let res = null, why = '';
     try {
-      res = await pyApi('compare_with_cloud', job.path, job.cloudId, '', job.c, true);
+      //: Re-reading a remembered difference sends no date, so a reading that
+      //: leaves the images out cannot overwrite one that found an image.
+      res = await pyApi('compare_with_cloud', job.path, job.cloudId, '',
+                        job.bare ? 0 : job.c, true, true);
       if (!res || res.error) why = (res && res.error) || 'No answer';
       else if (typeof res.designDiffers !== 'boolean') why = 'No comparison came back';
     } catch (err) {
       why = err.message || String(err);
     }
     if (job.pass !== _verifyPass) continue;
-    _verifyPending.delete(job.key);
+    if (!job.bare) _verifyPending.delete(job.key);
+    if (job.bare && (why || !res.designDiffers)) continue;
     if (why) {
       _verifyFailed.set(job.key, why);
       //: Signed out: every remaining request would fail the same way.
@@ -4236,7 +4243,7 @@ async function settlePair(cloudId, localPath, opts) {
        this page retires it on, rather than on a second idea of "changed". */
     const seen = _pairMtimes(cloudId, localPath);
     const r = await pyApi('compare_with_cloud', localPath, cloudId, '',
-                          (seen && seen.c) || 0);
+                          (seen && seen.c) || 0, false, true);
     if (r && !r.error) {
       //: Stamped with the dates the pair carried, so the answer retires when
       //: either side moves - see `_compareStillApplies`.
@@ -4485,7 +4492,7 @@ function checkRealDifference(cloudId, localPath, label) {
     run: async (opId) => {
       const seen = _pairMtimes(cloudId, localPath);
       const r = await pyApi('compare_with_cloud', localPath, cloudId, opId,
-                            (seen && seen.c) || 0);
+                            (seen && seen.c) || 0, false, true);
       if (r && r.error) throw new Error(r.error);
       //: Same stamp as the settle path - the measurement is about these two
       //: files as they are now.
@@ -5097,7 +5104,7 @@ function compareDetailsHtml(cmp) {
     if (d.state === 'only in local') return words(d.member) + ': only in your local file.';
     if (d.state === 'only in cloud') return words(d.member) + ': only in the cloud copy.';
     const bits = [];
-    if (d.changed) bits.push(d.changed + ' changed');
+    if (d.changed) bits.push(d.changed + ' different');
     if (d.removed) bits.push(d.removed + ' only in local');
     if (d.added) bits.push(d.added + ' only in cloud');
     let text = words(d.noun || d.member) + (bits.length ? ': ' + bits.join(', ') : ': differs');
@@ -5112,6 +5119,47 @@ function compareDetailsHtml(cmp) {
   return `<details class="rd-diffs"><summary>What differs (${diffs.length})</summary><ul>`
     + diffs.map(d => `<li>${e(line(d))}</li>`).join('')
     + `</ul></details>`;
+}
+
+/* What each copy actually holds, on the row, each in its own column.
+
+   "access points 76 change Fields: name", drawn on the cloud side of the row:
+   which copy had the change? The line could not say - it sits there by layout,
+   and "changed" meant only that the two disagree. "without actually opening
+   the files I have no way of knowing". There is no third copy to say who
+   moved, so every differing value is written out: the cloud's under Cloud and
+   the local file's under Local, one line per difference. */
+const SIDE_LINES_SHOWN = 8;
+
+function sideValuesHtml(r, cmp) {
+  const rows = (r && r.cloud && r.local && cmp && cmp.designDiffers && cmp.sideBySide) || [];
+  if (!rows.length) return '';
+  const words = s => String(s || '').replace(/s$/, '')
+    .replace(/([a-z])([A-Z])/g, '$1 $2').toLowerCase();
+  const side = (x, which) => {
+    const value = x[which];
+    if (value === null || value === undefined) return '<i>not in this copy</i>';
+    const item = x[which + 'Item'];
+    const what = x.field ? words(x.field) : '';
+    const lead = [words(x.noun), x.field ? item : '', what].filter(Boolean).join(' · ');
+    return `${e(lead)}: <b>${e(value)}</b>`;
+  };
+  const line = (cloud, local) => `<div class="row-detail rd-plain rd-values status-${r.status || ''}">`
+    + `<span class="rd-lane cloud"><span class="rd-text">${cloud}</span></span>`
+    + `<span class="rd-gut"></span>`
+    + `<span class="rd-lane local"><span class="rd-text">${local}</span></span>`
+    + `</div>`;
+  const lines = rows.map(x => line(side(x, 'cloud'), side(x, 'local')));
+  const total = Number(cmp.sideBySideTotal) || rows.length;
+  const rest = lines.slice(SIDE_LINES_SHOWN);
+  return line('<b>In the cloud</b>', '<b>In your local file</b>')
+    + lines.slice(0, SIDE_LINES_SHOWN).join('')
+    + (rest.length
+      ? `<details class="rd-diffs rd-more"><summary>Show the other ${rest.length} differences</summary>${rest.join('')}</details>`
+      : '')
+    + (total > rows.length
+      ? line(`The first ${rows.length} of ${total} differences are listed.`, '')
+      : '');
 }
 
 function rowDetailHtml(r, stripe) {
@@ -5447,7 +5495,9 @@ function rowDetailHtml(r, stripe) {
     + `<span class="rd-lane local">`
     +   `<span class="rd-actions">${split.local}</span>`
     + `</span>`
-    + `</div>`;
+    + `</div>`
+    //: `typeof` for the probes that slice the row band out on its own.
+    + (typeof sideValuesHtml === 'function' ? sideValuesHtml(r, cmp) : '');
 }
 /* Do the two sides agree about where this project lives?
 

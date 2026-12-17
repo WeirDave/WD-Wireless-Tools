@@ -36,6 +36,7 @@ from __future__ import annotations
 import hashlib
 import io
 import json
+import re
 import zipfile
 
 from tools import esx_survey_data
@@ -66,6 +67,10 @@ METADATA_MEMBERS = frozenset({
 NAME_KEYS = ("name", "title")
 
 MAX_REPORTED_MEMBERS = 40
+
+#: Rows of side-by-side values returned at most, and characters per value.
+MAX_VALUE_ROWS = 500
+MAX_VALUE_CHARS = 80
 
 #: Members a data-only comparison leaves alone: the files a download fetches
 #: one by one, as opposed to the records that come back in the batch.
@@ -213,6 +218,71 @@ def _describe_collection(local_doc, cloud_doc):
                 [(litems[i], citems[i]) for i in changed])}
 
 
+def _shown(value) -> str:
+    text = value if isinstance(value, str) else json.dumps(
+        value, ensure_ascii=False, sort_keys=True)
+    return text if len(text) <= MAX_VALUE_CHARS else text[:MAX_VALUE_CHARS] + "..."
+
+
+def _access_point_names(*archives) -> dict:
+    out = {}
+    for archive in archives:
+        doc = _as_json(archive.get("accessPoints.json", b""))
+        for ap in (doc or {}).get("accessPoints") or []:
+            if isinstance(ap, dict) and ap.get("id") and ap.get("name"):
+                out.setdefault(ap["id"], ap["name"])
+    return out
+
+
+def _value_rows(local_doc, cloud_doc, ap_names):
+    """What each copy holds, for every record the two disagree about.
+
+    These are project values - AP names among them - so they are returned only
+    when asked for, for the person to read on screen. They are not part of
+    `differences` or `summary`, which reach toasts, the log and the saved
+    record.
+    """
+    noun, litems = _collection(local_doc)
+    ckey, citems = _collection(cloud_doc)
+    if litems is None or citems is None or noun != ckey:
+        return []
+
+    def label(item):
+        return str(item.get("name") or ap_names.get(item.get("accessPointId"))
+                   or "")
+
+    def natural(row):
+        key = "%s %s" % (row["noun"], row["cloudItem"] or row["localItem"]
+                         or row["cloud"] or row["local"])
+        return [int(p) if p.isdigit() else p.casefold()
+                for p in re.split(r"(\d+)", key)]
+
+    rows = []
+    for ident in list(litems) + [i for i in citems if i not in litems]:
+        mine, theirs = litems.get(ident), citems.get(ident)
+        if mine is None or theirs is None:
+            rows.append({
+                "noun": noun, "field": "",
+                "localItem": "" if mine is None else label(mine),
+                "cloudItem": "" if theirs is None else label(theirs),
+                "local": None if mine is None else (label(mine) or "present"),
+                "cloud": None if theirs is None else (label(theirs) or "present")})
+            continue
+        a, b = _strip_volatile(mine), _strip_volatile(theirs)
+        for field in sorted(set(a) | set(b)):
+            if _canonical(a.get(field)) == _canonical(b.get(field)):
+                continue
+            #: Where the name is what differs, the two columns are it.
+            named = field != "name"
+            rows.append({
+                "noun": noun, "field": field,
+                "localItem": label(mine) if named else "",
+                "cloudItem": label(theirs) if named else "",
+                "local": _shown(a[field]) if field in a else None,
+                "cloud": _shown(b[field]) if field in b else None})
+    return sorted(rows, key=natural)
+
+
 def _names(doc):
     project = (doc or {}).get("project") if isinstance(doc, dict) else None
     if not isinstance(project, dict):
@@ -225,7 +295,8 @@ def _names(doc):
 
 
 def compare_esx(local_bytes: bytes, cloud_bytes: bytes,
-                local_file_stem: str = "", data_only: bool = False) -> dict:
+                local_file_stem: str = "", data_only: bool = False,
+                with_values: bool = False) -> dict:
     """Describe how two .esx archives differ. Pure; no I/O, no disk.
 
     Returns a dict with:
@@ -237,6 +308,9 @@ def compare_esx(local_bytes: bytes, cloud_bytes: bytes,
     * `differences`    - per-member detail, ids and counts, never values
     * `summary`        - one sentence for the row
     * `dataOnly`       - the image and sample files were not compared
+
+    `with_values` adds `sideBySide`, what each copy holds for every record that
+    differs, and `sideBySideTotal`, how many rows there were before the cap.
 
     `data_only` compares every data record and none of the files a record
     points at, for a `cloud_bytes` that was built without them.
@@ -312,6 +386,8 @@ def compare_esx(local_bytes: bytes, cloud_bytes: bytes,
 
         design_diffs = []
         meta_diffs = []
+        values = []
+        ap_names = _access_point_names(cloud, local) if with_values else {}
 
         for member in sorted(set(local) | set(cloud)):
             if data_only and member.startswith(FILE_MEMBER_PREFIXES):
@@ -361,6 +437,8 @@ def compare_esx(local_bytes: bytes, cloud_bytes: bytes,
                 meta_diffs.append({"member": member, "state": "differs"})
                 continue
 
+            if with_values and not is_meta:
+                values.extend(_value_rows(ldoc, cdoc, ap_names))
             detail = _describe_collection(ldoc, cdoc)
             entry = {"member": member, "state": "differs"}
             if detail:
@@ -378,6 +456,9 @@ def compare_esx(local_bytes: bytes, cloud_bytes: bytes,
                             and not out["surveyDataIncomplete"])
         out["renamed"] = renamed
         out["summary"] = _summarise(out, design_diffs, renamed)
+        if with_values:
+            out["sideBySide"] = values[:MAX_VALUE_ROWS]
+            out["sideBySideTotal"] = len(values)
     finally:
         lz.close()
         cz.close()
@@ -448,7 +529,7 @@ def _summarise_diffs(out, design_diffs, renamed) -> str:
             bits = []
             for key, label in (("added", "only in cloud"),
                                ("removed", "only in local"),
-                               ("changed", "changed")):
+                               ("changed", "different")):
                 if d.get(key):
                     bits.append("%d %s" % (d[key], label))
             parts.append("%s (%s)" % (noun, ", ".join(bits)) if bits else noun)
@@ -456,4 +537,4 @@ def _summarise_diffs(out, design_diffs, renamed) -> str:
             parts.append(d["member"].replace(".json", ""))
     more = len(design_diffs) - len(parts)
     text = ", ".join(parts) + (" and %d more" % more if more > 0 else "")
-    return "Real changes: " + text + ("; also renamed." if renamed else ".")
+    return "The two copies differ in: " + text + ("; also renamed." if renamed else ".")

@@ -90,6 +90,59 @@ class TheDataIsComparedWithoutFetchingTheFiles(unittest.TestCase):
         self.assertTrue(result["designDiffers"], result)
 
 
+class TheValuesAreShownSideBySideWhenAskedFor(unittest.TestCase):
+
+    def test_each_copys_value_is_in_its_own_column(self):
+        _, got = _data_only(3.4)
+        rows = compare_esx(_esx(2.7), got["esx"], data_only=True,
+                           with_values=True)["sideBySide"]
+        self.assertEqual(
+            [{"noun": "simulatedRadios", "field": "antennaHeight",
+              "localItem": "", "cloudItem": "",
+              "local": "2.7", "cloud": "3.4"}], rows)
+
+    def test_no_value_is_returned_unless_asked_for(self):
+        _, got = _data_only(3.4)
+        result = compare_esx(_esx(2.7), got["esx"], data_only=True)
+        self.assertNotIn("sideBySide", result)
+        self.assertNotIn("3.4", json.dumps(result))
+
+
+@unittest.skipUnless(cloud_vm.HAVE_NODE, "node is not installed")
+class TheRowWritesEachCopysValuesUnderItsOwnSide(unittest.TestCase):
+
+    PROBE = r"""
+const rows = Array.from({ length: 12 }, (_, i) => ({ noun: 'accessPoints', field: 'name',
+  cloudItem: '', localItem: '', cloud: 'Cloud <' + i + '>', local: 'Local ' + i }));
+const r = { kind: 'projects', status: 'synced', matchType: 'id', staleness: null,
+  cloud: { id: 'a', name: 'Invented a', mtime: 2, owner: '' },
+  local: { path: 'C:/w/a.esx', name: 'Invented a', mtime: 2, size: 1 } };
+const key = s._compareKey('a', 'C:/w/a.esx');
+s.__get('_compareResults').set(key, { designDiffers: true, summary: 'differs',
+  sideBySide: rows, sideBySideTotal: 12, _pass: 1 });
+out({ html: s.rowDetailHtml(r, false) });
+"""
+
+    @classmethod
+    def setUpClass(cls):
+        cls.html = cloud_vm.run(cls.PROBE)["html"]
+
+    def _lanes(self, side):
+        return [chunk.split('</span></span>')[0] for chunk in
+                self.html.split('<span class="rd-lane %s"><span class="rd-text">' % side)[1:]]
+
+    def test_the_cloud_value_is_under_cloud_and_the_local_under_local(self):
+        cloud, local = self._lanes("cloud"), self._lanes("local")
+        self.assertEqual("<b>In the cloud</b>", cloud[0])
+        self.assertEqual("<b>In your local file</b>", local[0])
+        self.assertEqual("access point · name: <b>Cloud &lt;3&gt;</b>", cloud[4])
+        self.assertEqual("access point · name: <b>Local 3</b>", local[4])
+
+    def test_every_difference_is_there_without_opening_a_file(self):
+        self.assertIn("Local 11", self.html)
+        self.assertIn("Show the other 4 differences", self.html)
+
+
 COMMON = r"""
 const ME = 'pat@example.invalid';
 const pair = (id, over) => Object.assign({ matchType: 'id', staleness: null,
@@ -147,8 +200,8 @@ out(res);
 
     def test_each_pair_the_dates_call_fine_is_read_for_data_only(self):
         self.assertEqual(
-            [["compare_with_cloud", "C:/w/Kilo/a.esx", "a", "", 2, True],
-             ["compare_with_cloud", "C:/w/Kilo/b.esx", "b", "", 2, True]],
+            [["compare_with_cloud", "C:/w/Kilo/a.esx", "a", "", 2, True, True],
+             ["compare_with_cloud", "C:/w/Kilo/b.esx", "b", "", 2, True, True]],
             self.r["asked"])
 
     def test_a_difference_shows_on_the_row_and_the_site(self):

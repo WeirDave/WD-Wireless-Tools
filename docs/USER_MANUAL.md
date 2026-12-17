@@ -434,6 +434,10 @@ when the list is drawn, and the column then says what was found:
 | **Data differs** | the two hold different data; the row says what, and offers **Replace cloud with local…** and **Replace local with cloud…** |
 | **Data not checked** | the cloud copy could not be read; hover for the reason |
 
+A row that differs lists every differing value underneath it, the cloud
+copy's under **In the cloud** and the local file's under **In your local
+file**. Neither column is the newer one; each shows what that copy holds now.
+
 A site reads **all in sync** only once every file in it has been read. This
 reading does not fetch floor plan images or survey sample files; **Check what
 differs** compares those as well (see below). **Refresh** reads every pair

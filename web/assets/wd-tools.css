@@ -3245,6 +3245,10 @@ body.tool-cloud .toolbar .clear-search:hover {
    genuinely no room. */
 .row-detail .rd-text { flex: 1 1 30rem; max-width: 100%; color: var(--text); }
 .row-detail .rd-diffs summary { cursor: pointer; color: var(--text-2); }
+.rd-more > summary {
+  cursor: pointer; font-size: var(--fs-small); color: var(--text-2);
+  padding: var(--sp-2) var(--ledger-cell-pad-x) var(--sp-2) var(--ledger-child-indent);
+}
 .row-detail .rd-diffs ul { margin: var(--sp-1) 0 0; padding-left: var(--sp-5); }
 /* Horizontal, with room, and no wrapping at a desktop width: full labels
    rather than truncations was the whole complaint. */

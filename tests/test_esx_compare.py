@@ -139,7 +139,7 @@ class TheComparisonTellsRenamesFromRealChangesTests(unittest.TestCase):
         self.assertTrue(r["designDiffers"])
         self.assertFalse(r["renamedOnly"])
         self.assertIn("accessPoints", r["summary"])
-        self.assertIn("1 changed", r["summary"])
+        self.assertIn("1 different", r["summary"])
 
     def test_it_counts_what_differs_rather_than_only_that_something_does(self):
         """"3 access points differ" is a fact he can act on; "this file is

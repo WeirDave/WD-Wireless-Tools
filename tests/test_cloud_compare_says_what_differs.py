@@ -119,7 +119,7 @@ class TheRowShowsItTests(unittest.TestCase):
         html = self.out["shown"]
         self.assertIn("<details", html)
         self.assertIn("What differs (3)", html)
-        self.assertIn("access points: 3 changed - fields: location", html)
+        self.assertIn("access points: 3 different - fields: location", html)
         self.assertIn("antenna types: 4 only in local, 4 only in cloud "
                       "(4 of those are the same item under a new ID)", html)
         self.assertIn("A floor plan image differs.", html)
@@ -184,7 +184,7 @@ class TheListIsOnTheRealRowTests(unittest.TestCase):
         #: Which copy is newer is a tag on that side's cell
         #: (`test_cloud_newer_side_is_marked`), not a sentence here.
         self.assertNotIn("later date", html)
-        self.assertIn("access points: 3 changed - fields: location", html)
+        self.assertIn("access points: 3 different - fields: location", html)
 
 
 if __name__ == "__main__":  # pragma: no cover
