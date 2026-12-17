@@ -72,7 +72,7 @@ const API_MAP = {
   //: dry run, so a caller that forgets it previews rather than writes.
   reconcile_pairs: ['reconcile_pairs', ['cloudIds', 'dryRun', 'opId']],
   replace_cloud_project: ['replace_cloud_project', ['path', 'cloudId', 'opId', 'overwriteNewer', 'allowShort']],
-  compare_with_cloud: ['compare_with_cloud', ['path', 'cloudId', 'opId', 'cloudMtime']],
+  compare_with_cloud: ['compare_with_cloud', ['path', 'cloudId', 'opId', 'cloudMtime', 'dataOnly']],
   set_internal_project_name: ['set_internal_project_name', ['path', 'name', 'opId']],
   list_shares: ['list_shares', ['projectId']],
   add_share: ['add_share', ['projectId', 'email', 'role']],
@@ -1021,6 +1021,7 @@ function refreshData(silent, opts) {
        through here, and clearing on those would take the row away 400ms
        after the answer appeared - which is the complaint. */
     forgetAnsweredHere();
+    restartDataVerify();
     document.getElementById('rowsContainer').innerHTML = '<div class="empty-msg">Loading…</div>';
   }
   const tab = currentTab;
@@ -1196,6 +1197,9 @@ function onData(kind, jsonStr, opts) {
   _step('opening the sites that need you', closeSitesOnFirstSight);
   _step('the counters', updateDashboard);
   _step('the list', renderRows);
+  _step('comparing the data', () => {
+    if (typeof verifyPairData === 'function') verifyPairData(data);
+  });
 }
 
 /* Run one step of the load. A step that throws is reported once and skipped;
@@ -3705,8 +3709,12 @@ function siteDigest(children, opts) {
   let visible = ownerVisible;
   if (o.passFilter) visible = visible.filter(r => o.passFilter(r.status, r));
 
-  let attention = 0, unpaired = 0;
+  let attention = 0, unpaired = 0, checking = 0, unchecked = 0;
   visible.forEach(r => {
+    //: `typeof` for the probes that slice this function out on its own.
+    const read = r.paired && typeof pairDataState === 'function' ? pairDataState(r) : '';
+    if (read === 'pending') checking++;
+    else if (read === 'failed') unchecked++;
     if (!r.paired) unpaired++;
     //: `isOutOfSync` rather than the raw flag, for the same reason the chip
     //: uses it: a pair already compared and settled is not a decision.
@@ -3722,7 +3730,8 @@ function siteDigest(children, opts) {
            byOwner: total - ownerVisible.length,
            byFilter: ownerVisible.length - shown,
            ownerMode: o.ownerMode || 'all',
-           attention, unpaired, ok: shown - attention - unpaired };
+           attention, unpaired, checking, unchecked,
+           ok: shown - attention - unpaired };
 }
 
 function siteDigestHtml(r) {
@@ -3771,8 +3780,13 @@ function siteDigestHtml(r) {
 
   const files = plural(d.total);
   const needs = d.attention + d.unpaired;
+  if (!needs && (d.checking || d.unchecked)) {
+    const what = d.checking ? `checking ${d.checking}` : `${d.unchecked} not checked`;
+    return `<span class="cell-meta site-digest is-filtered" title="The project data has not been read from both copies of every file in this site yet.">`
+         + `${ic(d.checking ? 'swap' : 'alert')}${files} · ${what}</span>`;
+  }
   if (!needs) {
-    return `<span class="cell-meta site-digest is-clear" title="Every file in this site is paired and up to date on both sides.">`
+    return `<span class="cell-meta site-digest is-clear" title="Every file in this site is paired, and its project data matches on both sides.">`
          + `${ic('check')}${files} · all in sync</span>`;
   }
   const parts = [];
@@ -3923,6 +3937,7 @@ function _pairMtimes(cloudId, localPath) {
    asking costs him the change somebody else made. */
 function _compareStillApplies(res, r) {
   if (!res || !res._seen) return true;
+  if (res._size !== undefined && res._size !== (Number(r && r.local && r.local.size) || 0)) return false;
   const c = Number(r && r.cloud && r.cloud.mtime) || 0;
   const l = Number(r && r.local && r.local.mtime) || 0;
   return res._seen.c === c && res._seen.l === l;
@@ -3994,6 +4009,129 @@ function compareResultFor(r) {
       ? r.comparison : null;
   }
   return null;
+}
+
+/* Every pair's data is read, not assumed from its dates.
+
+   "the local copy and the cloud copy are matching up as the same project but
+   the cloud project has differing AP heights". A pair sharing Ekahau's id
+   whose saved dates agreed was shown as in step, and its site as "all in
+   sync", with nothing having opened either copy - `compare_with_cloud` only
+   ran when he pressed Check. So each pair the dates call fine is now compared
+   as soon as the list is drawn, record for record, without the image and
+   sample files. Until a pair has been read it does not say it is in step.
+
+   A pass lasts until he asks for the list again. The cloud's date is not
+   trusted to move when the cloud copy does. */
+let _verifyPass = 1;
+let _verifyWorkers = 0;
+let _verifyRenderTimer = null;
+const _verifyQueue = [];
+const _verifyPending = new Set();
+const _verifyFailed = new Map();
+const VERIFY_WORKERS = 2;
+
+function restartDataVerify() {
+  _verifyPass++;
+  _verifyQueue.length = 0;
+  _verifyPending.clear();
+  _verifyFailed.clear();
+}
+
+/* 'verified', 'differs', 'pending', 'failed', or '' where there is nothing to
+   say: not a pair of files, or a date difference the row already asks about. */
+function pairDataState(r) {
+  if (!r || !r.cloud || !r.local) return '';
+  if (!/\.esx$/i.test(String(r.local.path || ''))) return '';
+  //: A file short of its survey samples is already flagged by the row.
+  if (Number(r.local.surveyGaps) > 0) return '';
+  const cmp = compareResultFor(r);
+  if (cmp && cmp.designDiffers) return 'differs';
+  if (r.staleness) return '';
+  if (cmp && cmp._pass === _verifyPass) return 'verified';
+  return _verifyFailed.has(_compareKey(r.cloud.id, r.local.path)) ? 'failed' : 'pending';
+}
+
+function verifyPairData(list) {
+  if (!list) return;
+  const take = (pr) => {
+    if (pairDataState(pr) !== 'pending') return;
+    const key = _compareKey(pr.cloud.id, pr.local.path);
+    if (_verifyPending.has(key)) return;
+    _verifyPending.add(key);
+    _verifyQueue.push({ key, pass: _verifyPass, cloudId: pr.cloud.id, path: pr.local.path,
+                        c: Number(pr.cloud.mtime) || 0, l: Number(pr.local.mtime) || 0,
+                        size: Number(pr.local.size) || 0 });
+  };
+  const kids = (x) => { if (x) (x.matched || []).forEach(take); };
+  (list.matched || []).forEach(pr => {
+    take(pr);
+    kids((pr.cloud && pr.cloud.children) || (pr.local && pr.local.children));
+  });
+  (list.cloudOnly || []).forEach(x => kids(x.children));
+  (list.localOnly || []).forEach(x => kids(x.children));
+  kids(list.orphans);
+  while (_verifyWorkers < VERIFY_WORKERS && _verifyWorkers < _verifyQueue.length) {
+    _verifyWorker();
+  }
+}
+
+async function _verifyWorker() {
+  _verifyWorkers++;
+  while (_verifyQueue.length) {
+    const job = _verifyQueue.shift();
+    if (job.pass !== _verifyPass) continue;
+    let res = null, why = '';
+    try {
+      res = await pyApi('compare_with_cloud', job.path, job.cloudId, '', job.c, true);
+      if (!res || res.error) why = (res && res.error) || 'No answer';
+      else if (typeof res.designDiffers !== 'boolean') why = 'No comparison came back';
+    } catch (err) {
+      why = err.message || String(err);
+    }
+    if (job.pass !== _verifyPass) continue;
+    _verifyPending.delete(job.key);
+    if (why) {
+      _verifyFailed.set(job.key, why);
+      //: Signed out: every remaining request would fail the same way.
+      if (res && res.sessionDead) {
+        _verifyQueue.splice(0).forEach(j => { _verifyFailed.set(j.key, why); _verifyPending.delete(j.key); });
+      }
+    } else {
+      res._seen = { c: job.c, l: job.l };
+      res._size = job.size;
+      res._pass = job.pass;
+      _compareResults.set(job.key, res);
+    }
+    _renderAfterVerify();
+  }
+  _verifyWorkers--;
+}
+
+/* Answers arrive one a second or so; the list is redrawn for a batch of them. */
+function _renderAfterVerify() {
+  if (_verifyRenderTimer) return;
+  _verifyRenderTimer = setTimeout(() => {
+    _verifyRenderTimer = null;
+    if (typeof renderRows === 'function') renderRows();
+  }, 1500);
+}
+
+/* What reading the two copies found, in the column that names the match. */
+const DATA_BADGE_SPEC = {
+  verified: { cls: 'id',     label: 'Data matches',  title: 'Every project data record was read from both copies and they agree. Floor plan images and survey sample files are compared by Check what differs.' },
+  differs:  { cls: 'orphan', label: 'Data differs',  title: 'The two copies hold different project data. The row below says what.' },
+  pending:  { cls: 'fuzzy',  label: 'Checking data', title: 'Reading the cloud copy. Until that finishes, nothing says these two match.' },
+  failed:   { cls: 'code',   label: 'Data not checked', title: 'The cloud copy could not be read, so nothing says these two match.' },
+};
+
+function dataBadgeHtml(r) {
+  const state = pairDataState(r);
+  if (!state) return '';
+  const spec = DATA_BADGE_SPEC[state];
+  const why = state === 'failed'
+    ? ' ' + (_verifyFailed.get(_compareKey(r.cloud.id, r.local.path)) || '') : '';
+  return `<span class="match-badge mb-${spec.cls}" title="${a(spec.title + why)}">${spec.label}</span>`;
 }
 
 /* Download the cloud copy and diff it against the local file.
@@ -4103,6 +4241,7 @@ async function settlePair(cloudId, localPath, opts) {
       //: Stamped with the dates the pair carried, so the answer retires when
       //: either side moves - see `_compareStillApplies`.
       r._seen = seen;
+      if (typeof _verifyPass === 'number') r._pass = _verifyPass;
       _compareResults.set(_compareKey(cloudId, localPath), r);
       _answeredHere.add(_compareKey(cloudId, localPath));
       /* A comparison is measured where a date is inferred, so a proven
@@ -4351,6 +4490,7 @@ function checkRealDifference(cloudId, localPath, label) {
       //: Same stamp as the settle path - the measurement is about these two
       //: files as they are now.
       r._seen = seen;
+      if (typeof _verifyPass === 'number') r._pass = _verifyPass;
       _compareResults.set(key, r);
       //: He asked this question; the row keeps its place while he reads the
       //: answer. See `_answeredHere`.
@@ -5770,7 +5910,12 @@ function gutCell(r) {
      every state. */
   const kind = r.kind || currentTab;
   if (r.status === 'mismatch' || r.status === 'synced') {
-    return `<div class="lr-gut">${matchBadgeHtml(r, kind)}${externalBadgeHtml(r)}</div>`;
+    //: A proven pairing gives the column to what reading the data found. A
+    //: hand-made or guessed one keeps saying how it was paired as well.
+    const data = dataBadgeHtml(r);
+    const proven = r.matchType === 'id' || r.matchType === 'exact';
+    const match = data && proven ? '' : matchBadgeHtml(r, kind);
+    return `<div class="lr-gut">${match}${data}${externalBadgeHtml(r)}</div>`;
   }
   const side = r.cloud ? 'cloud' : 'local';
   const label = (kind === 'sites')
@@ -7830,7 +7975,10 @@ async function bulkVerifyNameMatches() {
   const targets = [];
   const seen = new Set();
   const pushIfPair = (pair) => {
-    if (!pair || pair.kind !== 'pair' || pair.matchType !== 'exact') return;
+    //: Every pairing that may be pulled from its own row. This took name
+    //: matches only, so a pair sharing Ekahau's id - the proven kind - was
+    //: the one he could not overwrite from here.
+    if (!pair || pair.kind !== 'pair' || !PULLABLE_MATCH_TYPES.has(pair.matchType)) return;
     if (seen.has(pair.cloudId)) return;
     seen.add(pair.cloudId);
     targets.push(pair);
@@ -7839,26 +7987,37 @@ async function bulkVerifyNameMatches() {
   //: on either tab, stands for its pair.
   selectedSyncItems().filter(isFilePairItem).forEach(pushIfPair);
   if (!targets.length) {
-    toast('Select some "Name matches" pairs first', 'info');
+    toast('Select some matched rows first', 'info');
     return;
   }
-  if (!confirm(`Verify ${targets.length} pair${targets.length === 1 ? '' : 's'}?\n\nEach one downloads the cloud copy and overwrites the local file. Pairs where local is newer than cloud are skipped automatically.`)) return;
+  const fileOf = (d) => String(d.localPath).split(/[\\/]/).pop() || d.localPath;
+  if (!confirm([
+    `Download the cloud copy over ${targets.length === 1 ? 'this local file' : 'these ' + targets.length + ' local files'}?`,
+    '',
+    ...targets.map(fileOf),
+    '',
+    'Each file is replaced by the copy Ekahau is holding, and no second copy is kept. Anything changed only in the local file is lost.',
+    'Where the local file is the newer one, you are asked again before it is touched.',
+  ].join('\n'))) return;
   clearSelection();
   for (const d of targets) {
     opEnqueue({
-      title: `Verifying "${d.cloudName}"`,
+      title: `Downloading "${d.cloudName}" over local`,
       type: 'verify', pollBackend: false, undoable: false,
       run: async () => {
-        const r = await pyApi('verify_replace_local', d.cloudId, d.localPath);
+        let r = await pyApi('verify_replace_local', d.cloudId, d.localPath);
+        if (r && (r.error === 'diverged' || r.error === 'local_newer')) {
+          const ok = await _confirmPullOverLocal(r, fileOf(d), d.cloudName,
+                                                 d.cloudMtime, d.localMtime);
+          if (!ok) {
+            _markVerifyFailed(d.cloudId, d.localPath);
+            throw new Error('Not downloaded — you chose to keep the local file. Nothing was changed.');
+          }
+          r = await pyApi('verify_replace_local', d.cloudId, d.localPath, true);
+        }
         if (r && r.error) {
           _markVerifyFailed(d.cloudId, d.localPath);
-          if (r.error === 'local_newer') {
-            throw new Error('Skipped — local is newer than cloud');
-          }
-          if (r.error === 'diverged') {
-            throw new Error('Skipped — both copies have changed since they were last the same');
-          }
-          throw new Error(r.error);
+          throw new Error(r.message || r.error);
         }
         _scheduleOpRefresh();
         return r;
@@ -8933,7 +9092,7 @@ function updateBulkBar() {
   syncItems.forEach(d => {
     if (!isFilePairItem(d)) return;
     pairCount++;
-    if (d.matchType === 'exact' && !verifyablePairIds.has(d.cloudId)) {
+    if (PULLABLE_MATCH_TYPES.has(d.matchType) && !verifyablePairIds.has(d.cloudId)) {
       verifyablePairIds.add(d.cloudId);
       verifyableCount++;
     }
@@ -9055,7 +9214,9 @@ function updateBulkBar() {
     downloadableCount > 0
       ? `Download ${downloadableCount} selected cloud project${downloadableCount === 1 ? '' : 's'} as .esx files into a local folder you choose. Works on projects somebody else owns.`
       : undefined);
-  setBtn('bulkVerifyBtn', true, verifyableCount > 0, 'Select one or more Name-matches pairs to verify (download cloud → overwrite local)');
+  setBtn('bulkVerifyBtn', true, verifyableCount > 0, pairCount > 0
+    ? 'These were paired by guesswork - confirm a pair on its row before overwriting a file with it'
+    : 'Select one or more matched rows to download the cloud copy over your local file');
   setBtn('bulkShareBtn', true, ownedCloudIds.size > 0,
     'Select one or more cloud projects you own — Ekahau only lets the owner add shares',
     ownedCloudIds.size > 0
@@ -9767,6 +9928,9 @@ function syncEverythingPlan() {
          list headed "not part of this run". */
       matchType: pr.matchType,
       surveyGaps: Number(pr.local.surveyGaps) || 0,
+      //: `typeof` for the probes that slice the planner out on its own.
+      unread: typeof pairDataState === 'function'
+              && /^(pending|failed)$/.test(pairDataState(pr)),
     };
     //: Why a push is refused, which decides what the dialog can offer.
     const markTheirs = () => { if (!iOwn(pr.cloud)) row.theirs = true; };
@@ -9863,7 +10027,8 @@ function syncEverythingPlan() {
   (data.localOnly || []).forEach(l => walkKids(l.children, l.name));
   if (data.orphans) (data.orphans.cloudOnly || []).forEach(c => takeCloud(c));
 
-  return { down, up, upBlocked, downBlocked, fresh, othersFresh, inSync, diverged, siteRenames, shortLocal, sameDate, misnamed };
+  const unread = inSync.filter(r => r.unread).length;
+  return { unread, down, up, upBlocked, downBlocked, fresh, othersFresh, inSync, diverged, siteRenames, shortLocal, sameDate, misnamed };
 }
 
 function _syncSiteRowsHtml(rows) {
@@ -10214,6 +10379,10 @@ async function syncEverything() {
   if (plan.inSync.length) {
     body += '<p class="sub"><b>' + plan.inSync.length
       + '</b> already match and are not touched.</p>';
+  }
+  if (plan.unread) {
+    body += '<p class="sub"><b>' + plan.unread + '</b> of those have not had their data '
+      + 'compared yet, so a difference in them is not ruled out.</p>';
   }
 
   /* `showConfirmModal` empties the body when it closes, so the selection has

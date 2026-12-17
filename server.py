@@ -1883,7 +1883,8 @@ CLOUD_ACTIONS = {
         d["path"], d.get("name"), _progress_setter(d.get("opId"))),
     "compare_with_cloud": lambda d: cm.compare_with_cloud(
         d["path"], d.get("cloudId"), _progress_setter(d.get("opId")),
-        cloud_mtime=d.get("cloudMtime")),
+        cloud_mtime=d.get("cloudMtime"),
+        data_only=d.get("dataOnly") is True),
     # Aligns local files whose cloud twin was renamed and is therefore
     # reported newer, scoped to the rows he picked.
     #

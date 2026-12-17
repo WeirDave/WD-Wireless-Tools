@@ -67,12 +67,21 @@ NAME_KEYS = ("name", "title")
 
 MAX_REPORTED_MEMBERS = 40
 
+#: Members a data-only comparison leaves alone: the files a download fetches
+#: one by one, as opposed to the records that come back in the batch.
+FILE_MEMBER_PREFIXES = ("image-",) + tuple(
+    p for p in esx_survey_data.SURVEY_MEMBER_PREFIXES
+    if p != esx_survey_data.SURVEY_PREFIX)
+
 
 def _strip_volatile(value):
     """Recursively drop volatile keys and put mappings in a stable order."""
     if isinstance(value, dict):
+        #: `status: DELETED` is the one value of `status` that is data: it is
+        #: how Ekahau marks a record that is no longer in the project.
         return {k: _strip_volatile(v) for k, v in sorted(value.items())
-                if k not in VOLATILE_KEYS}
+                if k not in VOLATILE_KEYS
+                or (k == "status" and v == "DELETED")}
     if isinstance(value, list):
         return [_strip_volatile(v) for v in value]
     return value
@@ -216,7 +225,7 @@ def _names(doc):
 
 
 def compare_esx(local_bytes: bytes, cloud_bytes: bytes,
-                local_file_stem: str = "") -> dict:
+                local_file_stem: str = "", data_only: bool = False) -> dict:
     """Describe how two .esx archives differ. Pure; no I/O, no disk.
 
     Returns a dict with:
@@ -227,6 +236,10 @@ def compare_esx(local_bytes: bytes, cloud_bytes: bytes,
     * `nameState`      - *which* name differs; see below
     * `differences`    - per-member detail, ids and counts, never values
     * `summary`        - one sentence for the row
+    * `dataOnly`       - the image and sample files were not compared
+
+    `data_only` compares every data record and none of the files a record
+    points at, for a `cloud_bytes` that was built without them.
 
     **`nameState` exists because "different name on each side" was useless to
     him.** There are three names in play and they are not the same thing: the
@@ -270,7 +283,9 @@ def compare_esx(local_bytes: bytes, cloud_bytes: bytes,
         #: as the cloud copy was built the same way.
         out["surveyGaps"] = {
             "local": len(esx_survey_data.missing_members(lz)),
-            "cloud": len(esx_survey_data.missing_members(cz))}
+            "cloud": 0 if data_only
+                     else len(esx_survey_data.missing_members(cz))}
+        out["dataOnly"] = bool(data_only)
 
 
         local_name = _names(_as_json(local.get("project.json", b"")))
@@ -299,6 +314,8 @@ def compare_esx(local_bytes: bytes, cloud_bytes: bytes,
         meta_diffs = []
 
         for member in sorted(set(local) | set(cloud)):
+            if data_only and member.startswith(FILE_MEMBER_PREFIXES):
+                continue
             in_local, in_cloud = member in local, member in cloud
             is_meta = member in METADATA_MEMBERS
             is_image = member.startswith("image-")
@@ -397,6 +414,8 @@ def _summarise_diffs(out, design_diffs, renamed) -> str:
         if out.get("nameState") == "file_only":
             return ("Identical - though the file on disk is named differently "
                     "from the project inside it.")
+        if out.get("dataOnly"):
+            return "All project data matches the cloud copy."
         return "Identical - the cloud copy matches your local file."
     if out["renamedOnly"]:
         # Naming *which* name is the whole point. "A different name on each

@@ -66,7 +66,7 @@ const block = slice('function comparisonIsSettled(', '\nfunction _isExternal(')
             + slice('const ICONS = {', '\nfunction localByPath(');
 const api = {};
 eval(block + '\nObject.assign(api,{ic,rowMenu,menuItem,rdAction,siteDigest,siteDigestHtml,'
-   + 'matchBadgeHtml,gutCell,cloudCell,localCell,rowDetailHtml,_compareKey});');
+   + 'matchBadgeHtml,gutCell,cloudCell,localCell,rowDetailHtml,_compareKey,_compareResults});');
 
 const cloud = (o) => Object.assign({id:'c1',name:'Alpha Survey',meta:'2 hr ago',mtime:2,owner:'me@example.com'}, o);
 const local = (o) => Object.assign({path:'D:/E/Alpha Survey.esx',name:'Alpha Survey',meta:'2 hr ago',mtime:1}, o);
@@ -99,6 +99,11 @@ const siteRow = (children, open) => ({status:'synced',kind:'sites',matchType:'ex
   cloud:{id:'s1',name:'Riverside Block A',meta:'',children},
   local:{path:'D:/E/Riverside Block A',name:'Riverside Block A',meta:'',isDir:true,children},
   toggle:{key:'site:s1',open,hasKids:true},key:'s'});
+out.siteUnread    = api.cloudCell(siteRow(kids(4,0), false), new Set());
+// Every file in the site has now had its data read from both copies.
+for (const id of ['c1','k0','k1','k2','k3'])
+  api._compareResults.set(api._compareKey(id, local().path), {designDiffers:false, _pass:1});
+out.gutRead       = api.gutCell(pair());
 out.siteClear     = api.cloudCell(siteRow(kids(4,0), false), new Set());
 out.siteAttention = api.cloudCell(siteRow(kids(4,2), false), new Set());
 out.siteEmpty     = api.cloudCell(siteRow({matched:[],cloudOnly:[],localOnly:[]}, false), new Set());
@@ -215,8 +220,10 @@ class TheMiddleLaneIsOneLineTests(unittest.TestCase):
         for a mere pairing - which is the mistake being corrected.
         """
         self.assertIn("match-badge", self.out["gutSynced"])
-        self.assertIn("Same project", strip(self.out["gutSynced"]))
-        self.assertNotIn("Exact match", strip(self.out["gutSynced"]))
+        self.assertIn("Checking data", strip(self.out["gutSynced"]))
+        self.assertIn("Data matches", strip(self.out["gutRead"]))
+        for key in ("gutSynced", "gutRead"):
+            self.assertNotIn("Exact match", strip(self.out[key]))
 
     def test_an_unpaired_row_says_which_side_it_is_on(self):
         self.assertIn("Cloud only", strip(self.out["gutOrphan"]))
@@ -315,6 +322,11 @@ class ASiteSaysWhetherItIsWorthOpeningTests(unittest.TestCase):
         self.assertIn("4 files", text)
         self.assertIn("all in sync", text)
         self.assertIn("is-clear", self.out["siteClear"])
+
+    def test_a_site_nothing_has_read_does_not_say_it_is_in_step(self):
+        text = strip(self.out["siteUnread"])
+        self.assertNotIn("all in sync", text)
+        self.assertIn("checking 4", text)
 
     def test_a_site_that_wants_something_counts_it(self):
         text = strip(self.out["siteAttention"])

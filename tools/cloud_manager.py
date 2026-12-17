@@ -834,7 +834,7 @@ class EkahauAPI:
         })
         return r.json() if (r.text or "").strip() else [{"projectId": project_id, "success": True}]
 
-    def download_project(self, project_id, progress_cb=None):
+    def download_project(self, project_id, progress_cb=None, data_only=False):
         """Download a cloud project as .esx bytes.
 
         Ekahau's web UI builds the .esx client-side in a worker; there's no
@@ -859,6 +859,9 @@ class EkahauAPI:
         does, and the finished archive is checked against its own survey
         records before it is returned: a hollow copy written over a complete
         local file is the one outcome here that cannot be undone.
+
+        `data_only` stops after the batch: every data record, none of the
+        images or survey files. It is for comparing, never for saving.
 
         progress_cb(stage=..., current=..., total=..., message=...) is called
         at stage boundaries. Downloads spend most of their time fetching
@@ -911,6 +914,8 @@ class EkahauAPI:
         seen_members = set()
         fetches = [f for f in fetches
                    if not (f[0] in seen_members or seen_members.add(f[0]))]
+        if data_only:
+            fetches = []
         n_fetch = len(fetches)
 
         base_pct = 10
@@ -955,7 +960,7 @@ class EkahauAPI:
                             message="Assembling .esx…")
 
         data = buf.getvalue()
-        gaps = _sd.missing_in_bytes(data)
+        gaps = [] if data_only else _sd.missing_in_bytes(data)
         if gaps:
             return {"error": "The downloaded project is missing %d survey "
                              "file%s its own surveys refer to, so it was not "
@@ -4954,7 +4959,8 @@ class CloudManager:
         return src
 
     def compare_with_cloud(self, local_path, cloud_project_id,
-                           progress_cb=None, cloud_mtime=None):
+                           progress_cb=None, cloud_mtime=None,
+                           data_only=False):
         """Is the cloud copy actually different, or only differently dated?
 
         "I don't know why we can't just compare a local file with the cloud
@@ -5005,9 +5011,11 @@ class CloudManager:
                         message="Fetching the cloud copy to compare\u2026")
         try:
             got = self.api.download_project(
-                cloud_project_id, progress_cb=_remap_progress(progress_cb, 5, 85))
+                cloud_project_id, progress_cb=_remap_progress(progress_cb, 5, 85),
+                **({"data_only": True} if data_only else {}))
         except Exception as e:
-            return {"error": "Could not fetch the cloud copy: %s" % e}
+            return {"error": "Could not fetch the cloud copy: %s" % redact_urls(e),
+                    "sessionDead": _session_is_dead(e)}
         if isinstance(got, dict) and got.get("error"):
             return got
 
@@ -5015,7 +5023,8 @@ class CloudManager:
             progress_cb(stage="compare", current=90, total=100,
                         message="Comparing contents\u2026")
         result = esx_compare.compare_esx(local_bytes, got["esx"],
-                                         local_file_stem=src.stem)
+                                         local_file_stem=src.stem,
+                                         data_only=data_only)
         if progress_cb:
             progress_cb(stage="done", current=100, total=100, message="Done.")
         result["cloudProjectId"] = cloud_project_id

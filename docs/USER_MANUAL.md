@@ -424,7 +424,25 @@ the reason.
 | **Similar name** | some words in common; a guess | no, until confirmed |
 
 **Same project** says who the two files are, not that their contents match.
-**Check what differs** answers that (see below).
+So each pair whose saved dates agree has its project data read from both sides
+when the list is drawn, and the column then says what was found:
+
+| Badge | Meaning |
+|---|---|
+| **Checking data** | the cloud copy is being read; nothing says yet that the two match |
+| **Data matches** | every project data record agrees |
+| **Data differs** | the two hold different data; the row says what, and offers **Replace cloud with local…** and **Replace local with cloud…** |
+| **Data not checked** | the cloud copy could not be read; hover for the reason |
+
+A site reads **all in sync** only once every file in it has been read. This
+reading does not fetch floor plan images or survey sample files; **Check what
+differs** compares those as well (see below). **Refresh** reads every pair
+again.
+
+**Overwrite from cloud…**, in the selection bar's menu, downloads the cloud
+copy over the local file of every selected row that is **You linked it**,
+**Same project** or **Same name**. It names each file first, and asks again for
+any whose local copy is newer.
 
 **Fixing a wrong pairing:**
 
