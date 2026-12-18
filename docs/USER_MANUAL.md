@@ -378,8 +378,11 @@ to show only those rows; click **items** to clear it.
 **not shared** means you own it and nobody other than you has access. A
 project shared only with your own address counts as not shared; one shared
 with your Sharing Group counts as shared. A file that is only on your disk
-is not in this count, it is under **local only**. The count is hidden when it
-is zero, or when Ekahau did not say which account is signed in.
+is not in this count, it is under **local only**. A project is counted only
+when Ekahau names your address as its owner, or when you have marked it
+**Mine**; a project with no owner on record, or one marked **External**, is
+not counted. The count is hidden when it is zero, or when Ekahau did not say
+which account is signed in.
 
 **Live** at the top right re-reads Ekahau Cloud on a timer (interval in
 **Suite Settings → Cloud Manager**). It never redraws the list under you: a

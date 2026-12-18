@@ -218,6 +218,20 @@ class TheSharesGoWithTheOldProjectTests(_Base):
         self.assertIn("colleague.one@example.invalid", note)
         self.assertIn("re-share", note.lower())
 
+    def test_the_note_names_the_project_it_is_about(self):
+        """The warning stays on screen after the click, and in a bulk run it
+        is one of several. "The old copy" left the reader to work out which
+        project it meant."""
+        mgr, api = self._mgr()
+        api.datasets[0]["datasetUsers"] = [
+            {"role": "OWNER", "username": "survey.lead@example.invalid"},
+            {"role": "READ_USER", "username": "colleague.one@example.invalid"},
+        ]
+        out = mgr.replace_cloud_project(str(self.esx), "old-1")
+        self.assertTrue(out.get("ok"), out)
+        self.assertTrue(out.get("name"), out)
+        self.assertIn('"%s"' % out["name"], out.get("note") or "")
+
     def test_an_unshared_project_says_nothing_extra(self):
         """The note has to mean something when it appears."""
         mgr, _api = self._mgr()

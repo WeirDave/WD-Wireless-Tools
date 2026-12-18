@@ -279,7 +279,12 @@ class ThePageSaysTheWarningTests(unittest.TestCase):
                    "the old project's site (403).")
         toasts = self._toasts({"ok": True, "name": "Alder Court",
                                "deletedOld": True, "warning": warning})
-        self.assertIn([warning, "warn"], toasts, toasts)
+        warned = [m for m, k in toasts if k == "warn"]
+        self.assertEqual(1, len(warned), toasts)
+        # The warning stays on screen after the click, so it has to say which
+        # project it is about.
+        self.assertIn(warning, warned[0])
+        self.assertIn("Alder Court", warned[0])
 
     def test_no_warning_no_extra_toast(self):
         toasts = self._toasts({"ok": True, "name": "Alder Court",

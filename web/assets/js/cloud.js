@@ -369,10 +369,12 @@ function _ensureDeckPoll() {
         const p = await r.json();
         if (p && typeof p.current === 'number' && p.total) {
           const pct = Math.round(100 * p.current / p.total);
-          if (pct !== op.progress) { op.progress = pct; changed = true; }
+          if (pct !== op.progress) {
+            op.progress = pct; changed = true; op.lastSignalAt = Date.now();
+          }
         }
         if (p && p.message && p.message !== op.stage) {
-          op.stage = p.message; changed = true;
+          op.stage = p.message; changed = true; op.lastSignalAt = Date.now();
         }
       } catch (e) {  }
     }
@@ -412,6 +414,7 @@ function _opPump() {
        next", which is a state that is never true. */
     op.status = 'running';
     op.startedAt = Date.now();
+    op.lastSignalAt = op.startedAt;
     op.stage = 'Starting…';
     const release = op._release;
     op._release = null;
@@ -459,6 +462,10 @@ function opEnqueue(spec) {
     startedAt: null,
     finishedAt: null,
     undoExpiresAt: 0,
+    //: The row this work marks as busy, and when the backend last reported
+    //: anything about it. The row's "taking longer" clock reads both.
+    busyKey: spec.busyRow ? _rowKey(spec.busyRow.cloudId, spec.busyRow.localPath) : '',
+    lastSignalAt: null,
     _run: spec.run,
   };
   _ops.set(id, op);
@@ -1685,6 +1692,12 @@ function _isExternal(cloudObj, localObj) {
      has `sharedWith == [you]`; subtracting yourself would leave it empty and
      call it unshared, which is exactly backwards - it is shared, that is how
      you can see it. It is also not something you could have failed to share.
+   - **Owning it has to be shown, not merely not contradicted.** This used to
+     rule out only a *different* owner, so a project with no owner recorded
+     passed, and so did one he had marked External by hand - and the card said
+     55 over a list of three. A project nobody can say is his is not one he
+     failed to share. His own mark wins in both directions, as it does for
+     the External card (`_isExternal`).
    - **Shared only with yourself counts as unshared**, because nobody other
      than you has access, which is the thing being asked.
    - **It has to exist in the cloud.** A local-only file is not "unshared", it
@@ -1698,8 +1711,12 @@ function _isUnshared(cloudObj) {
   if (!cloudObj) return false;                 // local-only: a different question
   const me = ((data && data.currentUser) || '').toLowerCase();
   if (!me) return false;                       // cannot tell yours from theirs
+  //: `typeof` because the probes slice this function out on its own.
+  const mark = typeof _externalOverride === 'function'
+    ? _externalOverride(cloudObj, null) : '';
+  if (mark === 'external') return false;       // he said it is not his
   const owner = (cloudObj.owner || '').toLowerCase();
-  if (owner && owner !== me) return false;     // theirs, so not yours to have shared
+  if (mark !== 'mine' && owner !== me) return false;   // not shown to be his
   const others = (cloudObj.sharedWith || [])
     .map(x => String(x || '').toLowerCase())
     .filter(x => x && x !== me);
@@ -4193,8 +4210,21 @@ function _busyWhile(cloudId, localPath, label, promise) {
 /* Long enough that a slow upload is not interrupted, short enough that he is
    never left watching a spinner with nothing behind it. */
 const ROW_BUSY_CEILING_MS = 30000;
+const ROW_BUSY_OP_SILENCE_MS = 300000;
 const _rowBusyTimers = new Map();
 
+/* **The 30 seconds is for a row with nothing behind it.** A row marked
+   "working" while no operation holds it is the stuck-spinner failure, and half
+   a minute is the right patience for that.
+
+   It is the wrong patience for a row an operation in the queue is working on.
+   Replacing a large project uploads the file and then waits for Ekahau to
+   process it, which takes minutes by design, and the clock cried "taking
+   longer than expected" at 30 seconds over work that was going fine - while
+   the Working panel beside it showed the progress. So while an operation that
+   marks this row is queued, or running and still reporting, the clock re-arms
+   and says nothing. It speaks only when the operation has gone quiet for
+   `ROW_BUSY_OP_SILENCE_MS`, which is what a hang looks like. */
 function _setRowBusy(cloudId, localPath, what) {
   const k = _rowKey(cloudId, localPath);
   const timer = _rowBusyTimers.get(k);
@@ -4204,14 +4234,34 @@ function _setRowBusy(cloudId, localPath, what) {
     _rowBusy.set(k, what);
     /* A row that says "Working" forever is the original complaint wearing a
        spinner. If nothing settles it, it stops claiming and says so. */
-    _rowBusyTimers.set(k, setTimeout(() => {
-      _rowBusyTimers.delete(k);
-      if (_rowBusy.get(k) !== what) return;
-      _rowBusy.delete(k);
-      toast('That is taking longer than expected — the row no longer says it '
+    const arm = (ms) => {
+      _rowBusyTimers.set(k, setTimeout(() => {
+        _rowBusyTimers.delete(k);
+        if (_rowBusy.get(k) !== what) return;
+        const holder = (typeof _opOrder !== 'undefined')
+          ? _opOrder.map(id => _ops.get(id))
+              .find(o => o && o.busyKey === k
+                         && (o.status === 'queued' || o.status === 'running'))
+          : null;
+        if (holder) {
+          const quiet = holder.status === 'running'
+            ? Date.now() - (holder.lastSignalAt || holder.startedAt || Date.now())
+            : 0;
+          if (quiet < ROW_BUSY_OP_SILENCE_MS) {
+            arm(ROW_BUSY_CEILING_MS);
+            return;
+          }
+        }
+        _rowBusy.delete(k);
+        toast(holder
+          ? 'Ekahau Cloud has not reported any progress on this for 5 minutes — the row '
+            + 'no longer says it is working. Use Re-check to find out where it got to.'
+          : 'That is taking longer than expected — the row no longer says it '
             + 'is working. Use Re-check to find out where it got to.', 'error');
-      if (typeof renderRows === 'function') renderRows();
-    }, ROW_BUSY_CEILING_MS));
+        if (typeof renderRows === 'function') renderRows();
+      }, ms));
+    };
+    arm(ROW_BUSY_CEILING_MS);
   } else {
     _rowBusy.delete(k);
   }
@@ -4960,7 +5010,9 @@ function _enqueuePushLocalOverCloud(cloudId, localPath, localName, cloudName, ov
       /* `warning` is the upload's own partial: the new copy could not be put
          in the old project's site, or could not be downloaded back over the
          local file. The replace still succeeded, and that is not all of it. */
-      if (r && r.warning) toast(r.warning, 'warn');
+      if (r && r.warning) {
+        toast('"' + (r.name || cloudName || localName || 'This project') + '": ' + r.warning, 'warn');
+      }
       return r;
     },
   });

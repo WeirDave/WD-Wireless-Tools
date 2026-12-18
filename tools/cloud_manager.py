@@ -3831,10 +3831,15 @@ class CloudManager:
             out["warning"] = " ".join(warnings)
         if lost:
             out["lostShares"] = lost
-            out["note"] = ("The old copy was shared with %d %s. A share belongs "
-                           "to the project it was made on, so the new copy does "
-                           "not carry them - re-share it with %s."
-                           % (len(lost), "person" if len(lost) == 1 else "people",
+            #: Named, because the toast outlives the click and he may be
+            #: several files into a bulk run when he reads it: a note that
+            #: says "the old copy" leaves him to work out which project.
+            out["note"] = ("The old copy of \"%s\" was shared with %d %s. A "
+                           "share belongs to the project it was made on, so "
+                           "the new copy does not carry them - re-share it "
+                           "with %s."
+                           % (out["name"], len(lost),
+                              "person" if len(lost) == 1 else "people",
                               ", ".join(lost)))
         return out
 

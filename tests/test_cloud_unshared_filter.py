@@ -47,8 +47,8 @@ function slice(from, to) {
   if (a < 0 || b < 0) throw new Error('could not find ' + from);
   return source.slice(a, b);
 }
-const block = slice('function _isUnshared(cloudObj)',
-                    '\nfunction _siteHasExternal');
+const block = slice('function _ovKey(', '\nfunction _isExternal(')
+      + slice('function _isUnshared(cloudObj)', '\nfunction _siteHasExternal');
 
 globalThis.data = JSON.parse(process.argv[3]);
 eval(block);
@@ -128,6 +128,34 @@ class WhatNotSharedMeansTests(unittest.TestCase):
     def test_case_and_padding_in_addresses_do_not_change_the_answer(self):
         self.assertTrue(self._is_unshared(_cloud(owner="ME@Example.com",
                                                  shared=["Me@EXAMPLE.com"])))
+
+    def test_a_project_with_no_owner_recorded_is_not_counted(self):
+        """Not contradicted is not the same as shown.
+
+        The check used to rule out only a *different* owner, so every project
+        carrying no owner and no sharers passed: the card said 55 over a list
+        of three, and the rest were other people's projects he could not have
+        shared.
+        """
+        self.assertFalse(self._is_unshared(_cloud(owner="", shared=[])))
+        self.assertFalse(self._is_unshared(
+            {"id": "p1", "name": "No Owner Field", "sharedWith": []}))
+
+    def test_an_owner_that_is_not_an_address_is_not_counted(self):
+        self.assertFalse(self._is_unshared(_cloud(owner="Some Display Name")))
+
+    def test_a_project_he_marked_external_is_not_counted(self):
+        """His mark wins, as it does on the External card."""
+        script = ("console.log(JSON.stringify({v: _isUnshared(data.probe)}));")
+        self.assertFalse(_node(script, {
+            "currentUser": ME, "probe": _cloud(id="p9"),
+            "externalOverrides": {"c:p9": "external"}})["v"])
+
+    def test_a_project_he_marked_mine_is_counted_without_an_owner(self):
+        script = ("console.log(JSON.stringify({v: _isUnshared(data.probe)}));")
+        self.assertTrue(_node(script, {
+            "currentUser": ME, "probe": _cloud(owner="", id="p9"),
+            "externalOverrides": {"c:p9": "mine"}})["v"])
 
     def test_without_a_current_user_it_answers_no_rather_than_guessing(self):
         """Unknown identity cannot answer "yours", so nothing is claimed.
