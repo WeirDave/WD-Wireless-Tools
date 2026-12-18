@@ -87,8 +87,9 @@ at work that were already fixed.
   of about 27. So **merge main into a PR before merging it.**
   `tests/test_release_skips_a_suite_it_already_ran.py` holds it.
 * **Safari does not gate a release.** `auto-release.yml` calls `tests.yml`
-  with `safari: 'off'`; the job still runs, and shows red, on every pull
-  request and push. It failed a different test on each run, `main` included,
+  with `safari: 'off'`. **For now the job runs only when started by hand**
+  (`workflow_dispatch`): it was red on every full run and mailed him each
+  time. Restore it on pushes and pull requests once a full run passes. It failed a different test on each run, `main` included,
   and one red job anywhere in the called workflow leaves a finished release
   unpublished. The condition is `inputs.safari != 'off'` on purpose: a missing
   input and `false` coerce to 0 and compare equal in a GitHub expression, so
@@ -297,7 +298,8 @@ is if we make CSS changes... we don't need to run every release through the
 browser."* **Drive a change through the browsers only when it changes CSS or
 page layout.** Any other change is verified by the suite; do not start a
 browser, and do not hold a release for one. Every browser CI job (Firefox,
-Chrome, Edge and Safari) follows the same rule: it runs when a `.css` file is
+Chrome, Edge and Safari) follows the same rule (Safari is by hand only for
+now): it runs when a `.css` file is
 in the push or pull request (or by hand, from the Actions tab), and otherwise
 finishes in seconds - a full Safari run is about 40 minutes because the
 machine allows one session. When a CSS change is checked, it is

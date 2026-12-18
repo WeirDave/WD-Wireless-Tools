@@ -85,6 +85,9 @@ class SafariInformsAPullRequestAndDoesNotGateARelease(unittest.TestCase):
     0 and compare equal, so `inputs.safari != false` would skip Safari on
     every pull request, where `inputs` is empty. Testing a *string* for 'off'
     is true for an absent input and false only for the release.
+
+    For now the job also needs a manual run. It was red on every full run, so
+    it mailed him each time and could not show a real break.
     """
 
     @staticmethod
@@ -107,7 +110,9 @@ class SafariInformsAPullRequestAndDoesNotGateARelease(unittest.TestCase):
                                r"\s*\n\s+default: 'on'")
 
     def test_the_job_is_skipped_only_for_off(self):
-        self.assertIn("if: ${{ inputs.safari != 'off' }}", self._block(TESTS, "safari"))
+        self.assertIn("if: ${{ inputs.safari != 'off' && "
+                      "github.event_name == 'workflow_dispatch' }}",
+                      self._block(TESTS, "safari"))
 
     def test_no_other_job_in_the_workflow_is_conditional_on_it(self):
         """The four suite jobs and the three browser jobs must always run."""

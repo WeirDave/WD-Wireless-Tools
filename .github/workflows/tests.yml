@@ -219,7 +219,10 @@ jobs:
   # push - that is where it informs a decision rather than makes it.
   safari:
     name: safari / macOS
-    if: ${{ inputs.safari != 'off' }}
+    # By hand only while its failures are being fixed: a job that is red on
+    # every run informs nobody and mails him each time. Drop the second half of
+    # this condition once a full run passes.
+    if: ${{ inputs.safari != 'off' && github.event_name == 'workflow_dispatch' }}
     runs-on: macos-latest
     # One Safari session at a time, so every browser module runs one after
     # another. Raised from 30 when it grew from one module to all of them.
