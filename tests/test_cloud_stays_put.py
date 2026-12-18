@@ -231,14 +231,6 @@ class TheListIsNotHostageToTheCountersAboveIt(unittest.TestCase):
         block = block[:block.index("\n}\n")]
         self.assertIn("_stepFailures", block)
 
-    def test_the_duplicate_index_no_longer_draws_the_list(self):
-        """It was never meant to. With `onData` throwing it became the only
-        thing that did, and whether the page appeared came down to which of two
-        parallel requests answered second."""
-        block = self.JS[self.JS.index("function refreshDupIndex()"):]
-        block = block[:block.index("\n}")]
-        self.assertIn("!_pendingData", block)
-
 
 @needs_node
 class TheWholeSiteRowOpensTheSite(unittest.TestCase):

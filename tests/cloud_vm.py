@@ -61,7 +61,9 @@ const els = new Map();
 const document = {
   getElementById(id) { if (!els.has(id)) els.set(id, mkEl(id)); return els.get(id); },
   querySelector() { return null; }, querySelectorAll() { return []; },
-  addEventListener() {},
+  // Recorded, so a probe can fire the handler the page registered.
+  listeners: {},
+  addEventListener(type, fn) { (this.listeners[type] = this.listeners[type] || []).push(fn); },
   // WD.esc writes textContent and reads innerHTML; a browser escapes & < >
   // on the way through, and so does this.
   createElement(t) {

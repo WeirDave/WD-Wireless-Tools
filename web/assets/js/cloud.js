@@ -2099,6 +2099,7 @@ function charDiff(a, b) {
 }
 
 function renderRows() {
+  _dupSigDrawn = _dupSig;
   /* Before the dispatch, not after it. Both of the local-folder tabs return
      early, so the rail was drawn for the ledger and then left standing over a
      list it does not index - twenty-six letters that select nothing. */
@@ -2203,10 +2204,37 @@ function refreshDupIndex() {
          `onData` reached `renderRows()`. Whether the page came up at all then
          depended on which of two parallel requests answered first, which is
          exactly the intermittency he described. */
-      if (currentTab !== 'duplicates' && !_pendingData) renderRows();
+      if (currentTab === 'duplicates' || _pendingData) return;
+      if (_dupSig === _dupSigDrawn) return;
+      if (_rowMenuOpen()) { _dupRedrawOwed = true; return; }
+      renderRows();
     })
     .catch(() => {});
 }
+
+/* Why the duplicate scan redraws only when a hint changed, and never under an
+   open row menu.
+
+   It used to redraw after every refresh - the first one after a page load and
+   every Live poll - and a redraw replaces the row, so a menu he had opened
+   vanished while the pointer travelled to "Rename". Three tries, and he had to
+   catch it between redraws.
+
+   `_dupSigDrawn` is the hints as they were when the list was last drawn;
+   a redraw owed to a hint that arrived while a menu was open waits for the
+   menu to close. */
+let _dupSig = '';
+let _dupSigDrawn = '';
+let _dupRedrawOwed = false;
+function _rowMenuOpen() { return !!document.querySelector('details.row-menu[open]'); }
+function _redrawOwedToTheDuplicateIndex() {
+  if (!_dupRedrawOwed || _rowMenuOpen()) return;
+  _dupRedrawOwed = false;
+  if (currentTab === 'duplicates' || _pendingData) return;
+  if (_dupSig !== _dupSigDrawn) renderRows();
+}
+//: `toggle` does not bubble, so it is heard on the way down.
+document.addEventListener('toggle', _redrawOwedToTheDuplicateIndex, true);
 
 function buildDupIndexFromData(d) {
   dupIndex = new Map();
@@ -2216,6 +2244,7 @@ function buildDupIndexFromData(d) {
       if (k) dupIndex.set(k, cl.key);
     });
   });
+  _dupSig = [...dupIndex].map(([k, v]) => k + '=' + v).sort().join('|');
 }
 
 function dupHintFor(idOrPath) {
