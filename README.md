@@ -36,7 +36,7 @@ An independent project, not affiliated with or endorsed by Ekahau.
 <td width="20%" align="center"><img src="web/assets/report-v8.0-560x560.png" alt="Report" width="105"><br><b>Report</b><br><sub>v2.89.2 · Desktop</sub></td>
 <td width="20%" align="center"><img src="web/assets/plantrim-v1.0-560x480.png" alt="PlanTrim" width="105"><br><b>PlanTrim</b><br><sub>v2.4.2 · Desktop</sub></td>
 <td width="20%" align="center"><img src="web/assets/ap-labeler-v1.0-560x560.png" alt="AP Labeler" width="105"><br><b>AP Labeler</b><br><sub>v2.25.0 · Desktop</sub></td>
-<td width="20%" align="center"><img src="web/assets/capacity-v1.0.svg" alt="Capacity" width="105"><br><b>Capacity</b><br><sub>v1.15.3 · Desktop</sub></td>
+<td width="20%" align="center"><img src="web/assets/capacity-v1.0.svg" alt="Capacity" width="105"><br><b>Capacity</b><br><sub>v1.15.4 · Desktop</sub></td>
 <td width="20%" align="center"><img src="web/assets/prep-v1.0.svg" alt="Prep" width="105"><br><b>Prep</b><br><sub>v2.11.4 · Desktop</sub></td>
 </tr>
 </table>
@@ -245,7 +245,7 @@ python server.py
 The startup banner identifies the installed suite version:
 
 ```text
-WIRELESS TOOLS  v2.264.0
+WIRELESS TOOLS  v2.264.1
 A suite of Ekahau workflow tools.
 
 Open http://localhost:8675/ in your browser to get started.

@@ -114,6 +114,9 @@ class DrawingTheAreaOnThePlan(BrowserPagesHarness):
         return int(round(px - g["w"] / 2)), int(round(py - g["h"] / 2))
 
     def mouse(self, drv, canvas, g):
+        # A mouse cannot reach a point scrolled off the window. Safari leaves
+        # the plan partly above it after a press on a button under the plan.
+        drv.execute_script("arguments[0].scrollIntoView({block: 'center'})", canvas)
         chain = ActionChains(drv)
         return chain, lambda u, v: chain.move_to_element_with_offset(canvas, *self.at(g, u, v))
 

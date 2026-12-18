@@ -11,6 +11,8 @@ server the way it would from the real one, prints, and requires
 * the heat map image inside its page's box, loaded and not zero-sized;
 * where the browser prints CSS paper sizes, each sheet the way its page asks.
 
+Safari is checked on screen only: safaridriver has no Print Page command.
+
 The server is ``http.server`` over ``web/``, never ``server.py``.
 """
 from __future__ import annotations
@@ -139,6 +141,8 @@ class TheHeatMapPagePrintsOnOneSheet(unittest.TestCase):
             time.sleep(0.25)
         time.sleep(0.8)
         shots = driver.execute_script(MEASURE_JS)
+        if driver.capabilities.get("browserName", "").lower() == "safari":
+            return shots, None
         return shots, orientations(base64.b64decode(driver.print_page(PrintOptions())))
 
     def test_the_heat_map_page_is_one_whole_sheet(self):
@@ -166,15 +170,16 @@ class TheHeatMapPagePrintsOnOneSheet(unittest.TestCase):
                       self.assertTrue(shot["complete"] and shot["natural"] == 1800, shot)
                       self.assertGreater(shot["w"], 200, shot)
                       self.assertTrue(shot["inside"], "the image overflows its page: %r" % shot)
-                      self.assertEqual(
-                          len(after), len(before) + 1,
-                          "%s printed %s without and %s with one heat map page"
-                          % (kind, before, after))
+                      if after is not None:
+                          self.assertEqual(
+                              len(after), len(before) + 1,
+                              "%s printed %s without and %s with one heat map page"
+                              % (kind, before, after))
                       asked = driver.execute_script(
                           "var p = document.querySelector('#reportCanvas [data-page-key^=\"heatmap-\"]');"
                           "return p && p.classList.contains('is-landscape') ? 'L' : 'P';")
                       self.assertEqual(asked, "L", "a wide heat map asks for a landscape sheet")
-                      if _sheets()._honours_css_page_size(driver):
+                      if after is not None and _sheets()._honours_css_page_size(driver):
                           added = [after[:i] + after[i + 1:] for i in range(len(after))
                                    if after[i] == "L"]
                           self.assertIn(before, added,

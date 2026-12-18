@@ -154,7 +154,7 @@ class EachBrowserIsTestedExactlyOnce(unittest.TestCase):
         for r in self.runs:
             if r["switch"] != "on":
                 continue
-            want = "macos-latest" if r["browsers"] == {"safari"} else "windows-latest"
+            want = "macos-15" if r["browsers"] == {"safari"} else "windows-latest"
             self.assertEqual(r["runs_on"], want, r)
 
 
