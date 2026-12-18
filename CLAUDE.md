@@ -87,9 +87,8 @@ at work that were already fixed.
   of about 27. So **merge main into a PR before merging it.**
   `tests/test_release_skips_a_suite_it_already_ran.py` holds it.
 * **Safari does not gate a release.** `auto-release.yml` calls `tests.yml`
-  with `safari: 'off'`. **For now the job runs only when started by hand**
-  (`workflow_dispatch`): it was red on every full run and mailed him each
-  time. Restore it on pushes and pull requests once a full run passes. It failed a different test on each run, `main` included,
+  with `safari: 'off'`; the job still runs, and shows red, on every pull
+  request and push. It failed a different test on each run, `main` included,
   and one red job anywhere in the called workflow leaves a finished release
   unpublished. The condition is `inputs.safari != 'off'` on purpose: a missing
   input and `false` coerce to 0 and compare equal in a GitHub expression, so
@@ -298,8 +297,7 @@ is if we make CSS changes... we don't need to run every release through the
 browser."* **Drive a change through the browsers only when it changes CSS or
 page layout.** Any other change is verified by the suite; do not start a
 browser, and do not hold a release for one. Every browser CI job (Firefox,
-Chrome, Edge and Safari) follows the same rule (Safari is by hand only for
-now): it runs when a `.css` file is
+Chrome, Edge and Safari) follows the same rule: it runs when a `.css` file is
 in the push or pull request (or by hand, from the Actions tab), and otherwise
 finishes in seconds - a full Safari run is about 40 minutes because the
 machine allows one session. When a CSS change is checked, it is
@@ -340,6 +338,18 @@ at a time. Three things hold it honest, each from a way it could have lied:
   URLs), and make the classes from `browsers.triple()`. `run_tests.py` finds a
   browser module by its `import selenium` *or* its call to `make_driver` /
   `safari_driver`; a module that did neither would run in no job at all.
+* **Safari was red on every full run for weeks, and nearly all of it was the
+  Mac, not the app.** Measured on the runner on 2026-12-17, on **macos-26**:
+  a screenshot holds only the page background, whatever the page shows, and
+  `getImageData` / `toDataURL` throw on any canvas (the virtual Mac has no GPU
+  behind it). The job therefore runs on **macos-15**, where screenshots work,
+  and `browsers.CPU_CANVAS_JS` (loaded first on every page the test servers
+  hand to Safari, `browsers.cpu_canvas_pages`) asks for canvases that read
+  back; `defaults write` of Safari's own flags changed nothing. The virtual
+  Mac's screen is 1024x768, so `scripts/ci_set_display.swift` raises it.
+  `safaridriver` has no Print Page command, so a module that prints is in
+  `SAFARI_NOT_APPLICABLE`, or checks the screen only. **If Safari goes red
+  again, read which Mac image it got before reading the failures.**
 * **A Safari-only difference is a finding, not noise.** The first full run
   found `img.naturalHeight` is the on-screen size there, so AP Labeler's
   spacing lines disagreed with its numbering; Safari's WebDriver also refuses

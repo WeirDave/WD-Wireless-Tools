@@ -208,11 +208,50 @@ SAFARI_NOT_APPLICABLE = {
     "test_dev_mode_can_be_left": "drives Firefox only, and ends on a Firefox print",
     "test_dev_toolbar_does_not_print": "reads Firefox's print pipeline",
     "test_nothing_is_left_running": "audits how Firefox is stopped",
+    "test_key_swatch_prints": "drives Firefox only, and reads its own pagination of a printed page",
     "test_report_first_sheet_orientation_browser":
         "prints through WebDriver's Print Page command, which safaridriver does not implement",
     "test_rf_design_review_browser":
         "prints through WebDriver's Print Page command, which safaridriver does not implement",
+    "test_report_plan_overlay_prints_on_its_plan_browser":
+        "every check reads the printed PDF, and safaridriver does not implement Print Page",
 }
+
+#: **Safari on GitHub's virtual Macs cannot read a canvas back**: the GPU that
+#: backs one is not there, and `getImageData` throws InvalidStateError. A canvas
+#: asked for with `willReadFrequently` is kept in memory and reads normally. The
+#: attribute is fixed by a canvas's first `getContext`, so this has to run
+#: before the page's own scripts. It does nothing in any other browser.
+CPU_CANVAS_JS = (
+    "if (navigator.vendor === 'Apple Computer, Inc.') {"
+    "  var wdGetContext = HTMLCanvasElement.prototype.getContext;"
+    "  HTMLCanvasElement.prototype.getContext = function (kind, options) {"
+    "    return wdGetContext.call(this, kind, kind === '2d'"
+    "      ? Object.assign({}, options, {willReadFrequently: true}) : options);"
+    "  };"
+    "}")
+
+_CPU_CANVAS_PATH = "/__test__/cpu-canvas.js"
+
+
+def cpu_canvas_pages(app):
+    """`app`, with `CPU_CANVAS_JS` loaded first by every page it serves.
+
+    As a file of its own, because the pages allow no inline script."""
+    from werkzeug.wrappers import Response
+
+    tag = b'<head><script src="' + _CPU_CANVAS_PATH.encode("ascii") + b'"></script>'
+
+    def wrapped(environ, start_response):
+        if environ.get("PATH_INFO") == _CPU_CANVAS_PATH:
+            return Response(CPU_CANVAS_JS, mimetype="text/javascript")(environ, start_response)
+        response = Response.from_app(app, environ)
+        if response.mimetype == "text/html":
+            response.direct_passthrough = False
+            response.set_data(response.get_data().replace(b"<head>", tag, 1))
+        return response(environ, start_response)
+    return wrapped
+
 
 #: Set once the first Safari session has been made.
 _SAFARI_SELECT_PATCHED = False

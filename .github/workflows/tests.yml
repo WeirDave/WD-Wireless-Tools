@@ -219,11 +219,12 @@ jobs:
   # push - that is where it informs a decision rather than makes it.
   safari:
     name: safari / macOS
-    # By hand only while its failures are being fixed: a job that is red on
-    # every run informs nobody and mails him each time. Drop the second half of
-    # this condition once a full run passes.
-    if: ${{ inputs.safari != 'off' && github.event_name == 'workflow_dispatch' }}
-    runs-on: macos-latest
+    if: ${{ inputs.safari != 'off' }}
+    # macos-15, not macos-latest. On macos-26 the virtual Mac's Safari paints
+    # nothing but the page background into a screenshot, whatever the page
+    # holds; on macos-15 it paints what is there. Both fail to read a canvas back
+    # (see `browsers.CPU_CANVAS_JS`), which the tests answer.
+    runs-on: macos-15
     # One Safari session at a time, so every browser module runs one after
     # another. Raised from 30 when it grew from one module to all of them.
     timeout-minutes: 120
@@ -283,6 +284,14 @@ jobs:
       - name: Enable Safari's WebDriver
         if: ${{ steps.css.outputs.run == 'true' }}
         run: sudo safaridriver --enable
+
+      # The virtual Mac's screen is 1024x768, and a window cannot be put
+      # beyond what the tests ask of one (a 2519-wide window for the plan on
+      # a large monitor). Not fatal: a failure here shows up as the tests that
+      # need the room.
+      - name: Give the virtual Mac a larger screen
+        if: ${{ steps.css.outputs.run == 'true' }}
+        run: swift scripts/ci_set_display.swift || echo "the screen size could not be changed"
 
       - name: Report which browsers are available
         if: ${{ steps.css.outputs.run == 'true' }}

@@ -94,8 +94,9 @@ class BrowserPagesHarness(unittest.TestCase):
         ]
         for patcher in cls._patches:
             patcher.start()
-        cls.httpd = make_server("127.0.0.1", 0, server.app,
-                                threaded=True)
+        app = (_browsers.cpu_canvas_pages(server.app)
+               if _browsers.safari_requested() else server.app)
+        cls.httpd = make_server("127.0.0.1", 0, app, threaded=True)
         # Port 0: the OS assigns a free one. See tests/browsers.ExclusiveServer.
         cls.port = cls.httpd.server_port
         cls.thread = threading.Thread(target=cls.httpd.serve_forever,

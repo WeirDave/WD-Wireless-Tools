@@ -699,6 +699,7 @@ BROWSER_PAGE = """<!doctype html><meta charset="utf-8">
 <div id="stage" style="width:400px;height:300px"><canvas id="c"
   style="display:block;width:400px;height:300px"></canvas></div>
 <script>window.onerror=function(m){document.title='ERR '+m;};</script>
+<script>//CPU-CANVAS</script>
 <script>%s</script>
 <script>
 var pv = WD.PlanView.create({ canvas: document.getElementById('c'), dragPans: true });
@@ -709,7 +710,7 @@ function px(x, y) {
   var d = document.getElementById('c').getContext('2d').getImageData(x, y, 1, 1).data;
   return [d[0], d[1], d[2], d[3]];
 }
-</script>"""
+</script>""".replace("//CPU-CANVAS", _browsers.CPU_CANVAS_JS)
 
 # Transparent everywhere except a grey outline: the shape that read as black.
 SVG = ('<svg xmlns="http://www.w3.org/2000/svg" width="200" height="150">'
