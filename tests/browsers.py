@@ -208,6 +208,7 @@ SAFARI_NOT_APPLICABLE = {
     "test_dev_mode_can_be_left": "drives Firefox only, and ends on a Firefox print",
     "test_dev_toolbar_does_not_print": "reads Firefox's print pipeline",
     "test_nothing_is_left_running": "audits how Firefox is stopped",
+    "test_key_swatch_prints": "drives Firefox only, and reads its own pagination of a printed page",
     "test_report_first_sheet_orientation_browser":
         "prints through WebDriver's Print Page command, which safaridriver does not implement",
     "test_rf_design_review_browser":
