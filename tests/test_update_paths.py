@@ -62,6 +62,12 @@ def head_state(root: Path) -> dict:
     }
 
 
+def _make_writable(func, path, _exc):
+    """Git writes its objects read-only, and Windows will not delete those."""
+    os.chmod(path, 0o600)
+    func(path)
+
+
 class _Fixture:
     """A fake WD-Wireless-Tools remote with a release history.
 
@@ -115,6 +121,18 @@ class _Fixture:
         git(["tag", f"v{version}"], self.work)
         git(["push", "--quiet", "origin", "main", "--tags"], self.work)
         self.versions.append(version)
+
+    def replace_history(self):
+        """Rewrite every commit and move every tag, as a history cleanup does."""
+        shutil.rmtree(self.work / ".git", onerror=_make_writable)
+        git(["init", "--initial-branch=main"], self.work)
+        for v in self.versions:
+            self._write_tree(self.work, v)
+            git(["add", "-A"], self.work)
+            git(GIT_ID + ["commit", "-m", f"rewritten v{v}"], self.work)
+            git(["tag", f"v{v}"], self.work)
+        git(["remote", "add", "origin", str(self.origin)], self.work)
+        git(["push", "--quiet", "--force", "origin", "main", "--tags"], self.work)
 
     # -- the two ways a user ends up with an install --------------------
     def zip_install(self, target: Path, version: str) -> Path:
@@ -226,6 +244,29 @@ class UpdatePathTests(unittest.TestCase):
         self.assertEqual(res["newVersion"], "2.31.0")
         self.assertEqual(head_state(root)["tag"], "v2.31.0")
         self.assertNoRawGit(self.transcript())
+
+    def test_update_after_the_release_tags_were_replaced(self):
+        """A history rewrite moves every tag. Git will not replace a tag it
+        already has unless it is told to, and fails the whole fetch instead."""
+        root = self.fx.git_install(self.base / "replaced", "2.29.0")
+        self.fx.replace_history()
+        self.fx.add_release("2.31.0")
+        res = updater.git_update(root, log=self.say, cfg=self.cfg)
+        self.assertEqual(res["newVersion"], "2.31.0")
+        self.assertEqual(head_state(root)["tag"], "v2.31.0")
+        self.assertEqual(git(["rev-parse", "v2.28.0"], root).stdout,
+                         git(["rev-parse", "v2.28.0"], self.fx.work).stdout)
+        self.assertNoRawGit(self.transcript())
+
+    def test_the_installers_replace_moved_tags_too(self):
+        for name in ("install.ps1", "install.sh"):
+            text = (ROOT / name).read_text(encoding="utf-8")
+            fetches = [line for line in text.splitlines()
+                       if "fetch" in line and "--tags" in line]
+            with self.subTest(name=name):
+                self.assertTrue(fetches)
+                for line in fetches:
+                    self.assertIn("--force", line)
 
     def test_zip_install_converted_to_git_then_updated_twice(self):
         """ZIP -> convert -> update -> update. Conversion pins to the installed

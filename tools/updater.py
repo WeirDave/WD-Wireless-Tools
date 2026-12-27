@@ -631,7 +631,9 @@ def git_update(root: Path | None = None, channel: str = "release", log=None,
     # Repair the remote before reaching for it, not after.
     _ensure_origin(root, cfg)
     say("Fetching from GitHub…")
-    _run_git(["fetch", "--tags", "--prune", "origin"], root)
+    # --force: git refuses to replace a tag it already has, and fails the whole
+    # fetch, so a release tag moved on GitHub would end updates for good.
+    _run_git(["fetch", "--tags", "--force", "--prune", "origin"], root)
 
     if channel == "main":
         target = label = "origin/main"

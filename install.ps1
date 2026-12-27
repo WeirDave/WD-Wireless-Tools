@@ -413,7 +413,7 @@ try {
       if ($LASTEXITCODE -ne 0) { throw "Clone failed. Check your network or proxy settings." }
     } else {
       Write-Step 'Fetching updates…'
-      Invoke-Git -Arguments @('fetch', '--tags', '--prune', 'origin') -WorkDir $target | Out-Null
+      Invoke-Git -Arguments @('fetch', '--tags', '--force', '--prune', 'origin') -WorkDir $target | Out-Null
     }
 
     if ($Channel -eq 'main') {

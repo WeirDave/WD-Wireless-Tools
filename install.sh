@@ -268,7 +268,7 @@ if [ "$METHOD" = "git" ] && { [ "$IS_GIT" -eq 1 ] || [ "$EXISTING" -eq 0 ]; }; t
     git clone --quiet "$CLONE_URL" "$TARGET"
   else
     step "Fetching updates…"
-    git -C "$TARGET" fetch --tags --prune origin
+    git -C "$TARGET" fetch --tags --force --prune origin
   fi
 
   if [ "$CHANNEL" = "main" ]; then
