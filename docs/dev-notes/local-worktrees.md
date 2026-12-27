@@ -66,11 +66,11 @@ The directory is created on demand; nothing needs to exist first.
 ```powershell
 git fetch origin
 git worktree add -b claude/<session-name> C:\wd-worktrees\<session-name> origin/main
-Copy-Item CLAUDE.md C:\wd-worktrees\<session-name>\
+Copy-Item .claude\CLAUDE.md C:\wd-worktrees\<session-name>\
 ```
 
 `CLAUDE.md` and `.claude/` are local only and git-ignored, so a new worktree
-does not have them. The copy in the shared checkout is the one to edit; the
+does not have them. `.claude/CLAUDE.md` in the shared checkout is the one to edit; the
 line above gives the worktree its own copy to read.
 
 Branch off `origin/main`, not off the shared checkout's `HEAD` - the shared
