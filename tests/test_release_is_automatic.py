@@ -74,15 +74,16 @@ class ABumpOnMainReleasesItselfTests(unittest.TestCase):
 TESTS = (FLOW / "tests.yml").read_text(encoding="utf-8")
 
 
-class SafariInformsAPullRequestAndDoesNotGateARelease(unittest.TestCase):
-    """The release was held up for hours by the Safari job: it failed a
-    different test on each run, on `main` as well, and one failure anywhere in
-    the called workflow leaves the whole release unpublished. It is switched
-    off for the release run and nowhere else.
+class AMacInformsAPullRequestAndDoesNotGateARelease(unittest.TestCase):
+    """Releases were held up for hours by jobs on a Mac: Safari failed a
+    different test on each run, on `main` as well, and the suite jobs were
+    cancelled because GitHub had no Mac free. One such job anywhere in the
+    called workflow leaves the whole release unpublished. They are switched
+    off for a release run and nowhere else.
 
     The condition is the part that could quietly go wrong, so it is pinned
     exactly. In a GitHub expression a missing value and `false` both coerce to
-    0 and compare equal, so `inputs.safari != false` would skip Safari on
+    0 and compare equal, so `inputs.mac != false` would skip the Mac on
     every pull request, where `inputs` is empty. Testing a *string* for 'off'
     is true for an absent input and false only for the release.
     """
@@ -98,24 +99,34 @@ class SafariInformsAPullRequestAndDoesNotGateARelease(unittest.TestCase):
             out.append(l)
         return "\n".join(out)
 
-    def test_the_release_turns_safari_off(self):
-        self.assertRegex(self._block(AUTO, "tests"), r"with:\s*\n\s+safari: 'off'")
+    def test_both_ways_to_release_turn_the_mac_off(self):
+        for flow in (AUTO, RELEASE):
+            self.assertRegex(self._block(flow, "tests"), r"with:\s*\n\s+mac: 'off'")
 
     def test_the_input_defaults_to_running_it(self):
         head = TESTS[:TESTS.index("\njobs:")]
-        self.assertRegex(head, r"safari:\s*\n(?:\s+#.*\n|\s+description:.*\n)*\s+type: string"
+        self.assertRegex(head, r"mac:\s*\n(?:\s+#.*\n|\s+description:.*\n)*\s+type: string"
                                r"\s*\n\s+default: 'on'")
 
-    def test_the_job_is_skipped_only_for_off(self):
-        self.assertIn("if: ${{ inputs.safari != 'off' }}", self._block(TESTS, "safari"))
+    def test_the_jobs_are_skipped_only_for_off(self):
+        self.assertIn("if: ${{ inputs.mac != 'off' }}", self._block(TESTS, "safari"))
+        self.assertIn("""os: ${{ fromJSON(inputs.mac != 'off' && '["windows-latest", "macos-latest"]' || '["windows-latest"]') }}""",
+                      self._block(TESTS, "test"))
 
-    def test_no_other_job_in_the_workflow_is_conditional_on_it(self):
-        """The four suite jobs and the three browser jobs must always run."""
-        for job in ("test", "browsers"):
-            self.assertNotIn("inputs.safari", self._block(TESTS, job))
+    def test_the_suite_on_windows_always_runs(self):
+        """Only the list of machines may depend on the switch, not the job."""
+        self.assertNotRegex(self._block(TESTS, "test"), r"(?m)^    if:")
+
+    def test_every_job_on_a_mac_has_the_switch(self):
+        """A new one without it would hold up releases again."""
+        jobs = re.findall(r"(?m)^  ([\w-]+):\s*$", TESTS[TESTS.index("\njobs:"):])
+        on_a_mac = [j for j in jobs if "macos" in self._block(TESTS, j)]
+        self.assertEqual(on_a_mac, ["test", "safari"])
+        for job in on_a_mac:
+            self.assertIn("inputs.mac != 'off'", self._block(TESTS, job))
 
     def test_the_other_browsers_still_gate_the_release(self):
-        """Turning Safari off must not become turning the browsers off."""
+        """Turning the Mac off must not become turning the browsers off."""
         self.assertNotIn("inputs.", self._block(TESTS, "browsers"))
         # That the release still depends on the suite is held, once, by
         # `test_a_red_suite_produces_no_release` above.

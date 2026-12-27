@@ -73,13 +73,17 @@ def _value(block: list[str], key: str) -> str | None:
 
 
 def _matrix(block: list[str]) -> dict[str, list[str]]:
+    """The lists of the matrix. One that a release shortens is read as it is
+    everywhere else: `fromJSON(inputs.mac != 'off' && '[all]' || '[fewer]')`."""
     out, inside = {}, False
     for line in block:
         if re.match(r"^\s+matrix:\s*$", line):
             inside = True
             continue
         if inside:
-            m = re.match(r"^\s{8}([\w-]+):\s*\[(.*)\]\s*$", line)
+            m = (re.match(r"^\s{8}([\w-]+):\s*\[(.*)\]\s*$", line)
+                 or re.match(r"^\s{8}([\w-]+):\s*\$\{\{ fromJSON\(inputs\.mac != 'off'"
+                             r" && '\[(.*?)\]' \|\|", line))
             if not m:
                 break
             out[m.group(1)] = [v.strip().strip("'\"")

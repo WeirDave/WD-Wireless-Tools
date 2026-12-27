@@ -26,6 +26,9 @@ permissions:
 jobs:
   tests:
     uses: ./.github/workflows/tests.yml
+    with:
+      # As in `auto-release.yml`: a release never waits for a Mac.
+      mac: 'off'
 
   assets:
     needs: tests

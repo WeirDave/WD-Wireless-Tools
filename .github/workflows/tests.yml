@@ -8,13 +8,13 @@ on:
   workflow_call:
     inputs:
       # The release asks for 'off'. Every other trigger (a push, a pull
-      # request, a manual run) has no `inputs.safari` at all, which is why
-      # the job below tests for 'off' rather than for 'on': an absent input
+      # request, a manual run) has no `inputs.mac` at all, which is why
+      # the jobs below test for 'off' rather than for 'on': an absent input
       # must mean "run it". `!= false` would be wrong the other way - in a
       # GitHub expression a missing value and `false` both coerce to 0 and
-      # compare equal, which would skip Safari on every pull request.
-      safari:
-        description: "'off' leaves the Safari job out of this run"
+      # compare equal, which would skip the Mac on every pull request.
+      mac:
+        description: "'off' leaves every job on a Mac out of this run"
         type: string
         default: 'on'
   workflow_dispatch:
@@ -38,7 +38,10 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [windows-latest, macos-latest]
+        # A release leaves the Mac out (`mac: 'off'`), because GitHub often has
+        # none free: the job waits 15 minutes, is cancelled, and takes the
+        # release with it. The push that carries the release runs them anyway.
+        os: ${{ fromJSON(inputs.mac != 'off' && '["windows-latest", "macos-latest"]' || '["windows-latest"]') }}
         python-version: ['3.11', '3.14']
     # No browser tests in these four jobs: they have jobs of their own below,
     # one per browser. `tests/browsers.py` reads this switch.
@@ -212,14 +215,14 @@ jobs:
   # `tests/test_ci_splits_and_parallelises_the_suite.py` holds all of it.
   #
   # **It does not gate a release.** The release re-runs this workflow with
-  # `safari: 'off'` (see `auto-release.yml`). Safari is the one job whose
+  # `mac: 'off'` (see `auto-release.yml`). Safari is the one job whose
   # failures could not be told apart from the runner: it fails on a different
   # test from one run to the next, on `main` too, and took a finished release
   # hostage for hours. It still runs, and shows red, on every pull request and
   # push - that is where it informs a decision rather than makes it.
   safari:
     name: safari / macOS
-    if: ${{ inputs.safari != 'off' }}
+    if: ${{ inputs.mac != 'off' }}
     # macos-15, not macos-latest. On macos-26 the virtual Mac's Safari paints
     # nothing but the page background into a screenshot, whatever the page
     # holds; on macos-15 it paints what is there. Both fail to read a canvas back
