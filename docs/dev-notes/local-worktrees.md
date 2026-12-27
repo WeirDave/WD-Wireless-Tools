@@ -35,8 +35,8 @@ is shared. Stop sharing the tree and most of them stop being load-bearing.
 
 **Permanent reusable "slot" worktrees were tried and rejected on 2026-09-29.**
 Six fixed worktrees per repo, to get round the desktop app's one-session-per-
-folder lock. Safe here, because this repo commits its guardrails, but not in
-WaxFrame Professional, whose `CLAUDE.md`, `.confidential-terms` and
+folder lock. Safe here at the time, because this repo then committed its
+guardrails, but not in WaxFrame Professional, whose `CLAUDE.md`, `.confidential-terms` and
 `.claude/launch.json` are gitignored: a worktree starts without them, and its
 confidentiality check passes with no term list to check against. He chose the
 same arrangement in every project over parallelism in one. Do not propose it
@@ -66,7 +66,12 @@ The directory is created on demand; nothing needs to exist first.
 ```powershell
 git fetch origin
 git worktree add -b claude/<session-name> C:\wd-worktrees\<session-name> origin/main
+Copy-Item CLAUDE.md C:\wd-worktrees\<session-name>\
 ```
+
+`CLAUDE.md` and `.claude/` are local only and git-ignored, so a new worktree
+does not have them. The copy in the shared checkout is the one to edit; the
+line above gives the worktree its own copy to read.
 
 Branch off `origin/main`, not off the shared checkout's `HEAD` - the shared
 checkout may be mid-edit, and that is the whole problem being avoided. Then
