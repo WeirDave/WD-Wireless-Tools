@@ -4850,18 +4850,20 @@ body:not(.tool-home):not(.tool-guide) :is(.topbar, .header, .dz-topbar, .report-
    title with its version, the theme button. Its title column is as wide as
    the title and its two side columns could not shrink below their contents,
    so at phone width the bar was wider than the window (478px, 599px and 445px
-   at 360px for the three) and the page scrolled sideways. Up to 720px wide the title
-   takes a row of its own and the two buttons share the one above it; below
+   at 360px for the three) and the page scrolled sideways. Up to 960px wide, as in
+   the other tools, the title takes a row of its own and the two buttons share the one above it; below
    520px Home and the theme button show only their icons, still named for a
    screen reader. Scoped to these three pages: Cloud Manager, Home and Settings
    share `.topbar` and already fit. */
 body:is(.tool-organizer, .tool-rename, .tool-scale) .topbar-left { min-width: 0; }
-body:is(.tool-organizer, .tool-rename, .tool-scale) .topbar-right { min-width: 0; }
+/* Never narrower than what it holds: beside the pill's longest label the title
+   moves over rather than running under it. */
+body:is(.tool-organizer, .tool-rename, .tool-scale) .topbar-right { min-width: min-content; }
 
-@media (max-width: 720px) {
+@media (max-width: 960px) {
   body:is(.tool-organizer, .tool-rename, .tool-scale) .topbar { flex-wrap: wrap; padding: 8px 12px; row-gap: 4px; }
   body:is(.tool-organizer, .tool-rename, .tool-scale) .topbar-left { flex: 1 1 0; min-width: 96px; }
-  body:is(.tool-organizer, .tool-rename, .tool-scale) .topbar-right { flex: 0 1 auto; }
+  body:is(.tool-organizer, .tool-rename, .tool-scale) .topbar-right { flex: 0 1 auto; min-width: 0; }
   body:is(.tool-organizer, .tool-rename, .tool-scale) .topbar-center { order: 3; flex: 0 0 100%; min-width: 0; justify-content: center; }
   body:is(.tool-organizer, .tool-rename, .tool-scale) .topbar-center h1 { max-width: 100%; text-align: center; }
 }
@@ -8808,6 +8810,9 @@ body.tool-guide {
     position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%);
   }
   .wd-status-pill:not(.is-floating) { position: relative; }
+  /* Its longest label does not fit beside the title: the right-hand group
+     takes a row of its own, and only then. */
+  .topbar { flex-wrap: wrap; row-gap: 4px; }
 }
 /* Only on a page with no theme toggle to sit beside. */
 .wd-status-pill.is-floating {
@@ -8831,6 +8836,24 @@ body.tool-guide {
 .wd-about-cloud.is-attn .wd-about-cloudState { color: var(--text); font-weight: 600; }
 .wd-about-cloudNote { font-size: 12px; color: var(--text-2); line-height: 1.45; margin-bottom: 10px; }
 .wd-about-cloudNote:empty { display: none; }
+
+/* A laptop screen: the left column holds the sign-in card as well now, and the
+   window is not to need a scrollbar. The card's note goes while nothing is
+   wrong, the links share rows, and the gaps close up. */
+@media (min-width: 760px) and (max-height: 800px) {
+  .wd-about-hero { margin-bottom: 10px; }
+  .wd-about-logo { width: 52px; height: 52px; }
+  .wd-about-cloud { padding: 8px 12px; margin-bottom: 10px; }
+  .wd-about-cloud:is(.is-ok, .is-idle) .wd-about-cloudNote { display: none; }
+  .wd-about-body .wd-about-section { margin-bottom: 8px; }
+  .wd-about-linkList .wd-about-sectionTitle { display: none; }
+  .wd-about-links { flex-flow: row wrap; gap: 4px 16px; }
+  .wd-about-credit { padding-top: 8px; }
+  .wd-about-body > .wd-about-diagnostics { line-height: 1.35; }
+  .wd-about-cloud.is-attn .wd-about-cloudNote { margin-bottom: 6px; line-height: 1.35; }
+  .wd-about-diagnostics .wd-about-logRow { gap: 3px 8px; }
+  .wd-about-diagnostics .wd-about-logHint { font-size: 12px; line-height: 1.35; }
+}
 
 /* ═══════════════════════════════════════════════════════════════
    Grid configuration modal (Report tool)

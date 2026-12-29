@@ -60,7 +60,7 @@ var modal = q('.wd-about-modal');
 var list = q('.wd-update-panel .rc-list');
 return {
   modal: r(modal), hero: r(q('.wd-about-hero')), update: r(q('.wd-about-update')),
-  diag: r(q('.wd-about-diagnostics')), links: r(q('.wd-about-linkList')),
+  cloud: r(q('.wd-about-cloud')), diag: r(q('.wd-about-diagnostics')), links: r(q('.wd-about-linkList')),
   list: r(list), modalScroll: modal.scrollHeight - modal.clientHeight,
   listScrolls: list.scrollHeight > list.clientHeight, viewport: [innerWidth, innerHeight]
 };
@@ -104,6 +104,20 @@ class TheAboutWindowShowsReleaseNotes(BrowserPagesHarness):
                 self.assertLessEqual(m["modalScroll"], 0, m)
                 self.assertLessEqual(m["modal"]["b"], m["viewport"][1], m)
 
+    def test_an_expired_sign_in_still_fits_a_laptop_screen(self):
+        """The tallest the left column gets: the card says what happened."""
+        for kind, drv in self.each_browser():
+            with self.subTest(browser=kind):
+                self.measure(drv, 1366, 768)
+                m = drv.execute_script(
+                    "var c = document.getElementById('wdAboutCloud'); c.className = 'wd-about-cloud is-attn';"
+                    "c.querySelector('.wd-about-cloudState').textContent = 'Sign-in expired';"
+                    "c.querySelector('.wd-about-cloudNote').textContent = 'Ekahau no longer accepts the saved "
+                    "sign-in. Log in again in your browser; this window picks the new sign-in up on its own.';"
+                    "c.querySelector('.wd-about-cloudCheck').hidden = false;" + MEASURE)
+                self.assertLessEqual(m["modalScroll"], 0, m)
+                self.assertGreater(m["cloud"]["h"], 80, "the note is not shown: " + str(m))
+
     def test_this_install_sits_beside_the_update_and_is_not_spread_out(self):
         for kind, drv in self.each_browser():
             with self.subTest(browser=kind):
@@ -112,7 +126,8 @@ class TheAboutWindowShowsReleaseNotes(BrowserPagesHarness):
                 self.assertGreaterEqual(m["update"]["l"], m["diag"]["r"], m)
                 # The notes are far taller than the left column; its sections
                 # must stay together rather than share out the extra height.
-                self.assertLess(m["diag"]["t"] - m["hero"]["b"], 40, m)
+                self.assertLess(m["cloud"]["t"] - m["hero"]["b"], 40, m)
+                self.assertLess(m["diag"]["t"] - m["cloud"]["b"], 40, m)
                 self.assertLess(m["links"]["t"] - m["diag"]["b"], 40, m)
 
     def test_a_narrow_window_is_one_column_with_the_update_first(self):

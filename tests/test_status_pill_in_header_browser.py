@@ -237,7 +237,7 @@ class TheStatusPillSitsInTheHeader(BrowserPagesHarness):
         for kind, drv in self.each_browser():
             with self.subTest(browser=kind):
                 drv.get(self.base + "/setup")
-                time.sleep(1.5)
+                self.wait_for(drv, "return document.readyState === 'complete' && !!window.WD && !!WD.startStatusPill;")
                 self.assertEqual(drv.execute_script(
                     "return document.querySelectorAll('.wd-status-pill').length;"), 0)
 
@@ -463,7 +463,7 @@ class TheStatusPillSitsInTheHeader(BrowserPagesHarness):
                 self.wait_for(drv, "return /expired/.test(document.querySelector("
                                    "'#wdAboutCloud .wd-about-cloudState').textContent);")
                 asked = m.session_check.call_count
-                time.sleep(3)
+                time.sleep(3)   # nothing may happen: longer than the two-second poll
                 self.assertEqual(m.session_check.call_count, asked,
                                  "it went on asking Ekahau after Cancel")
 
@@ -482,9 +482,9 @@ class TheStatusPillSitsInTheHeader(BrowserPagesHarness):
                 self.click_pill(drv)
                 drv.find_element(By.CSS_SELECTOR, "#wdAboutCloud .wd-about-cloudLogin").click()
                 drv.find_element(By.CSS_SELECTOR, "#wdAboutModal .wd-about-close").click()
-                time.sleep(0.5)
+                self.wait_for(drv, "return !document.querySelector('#wdAboutModal.active');")
                 asked = m.session_check.call_count
-                time.sleep(3)
+                time.sleep(3)   # nothing may happen: longer than the two-second poll
                 self.assertEqual(m.session_check.call_count, asked)
 
     def test_check_now_asks_once_and_the_pill_follows_the_answer(self):
@@ -540,7 +540,7 @@ class TheStatusPillSitsInTheHeader(BrowserPagesHarness):
                 self.load(drv, "/report")
                 self.pill_drawn(drv)
                 self.click_pill(drv)
-                time.sleep(1.5)
+                time.sleep(1.5)   # nothing may happen: time enough for a request to land
                 self.assertEqual(m.api.checks, 0, "a page load or About asked Ekahau")
                 m.session_check.assert_not_called()
                 m.status.assert_not_called()

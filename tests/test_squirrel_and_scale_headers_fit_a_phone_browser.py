@@ -52,10 +52,14 @@ FIXED = ("organizer", "rename", "scale")
 UNCHANGED = ("cloud", "home", "settings")
 
 MEASURE_JS = r"""
+var widest = arguments[0];
+document.querySelectorAll('.topbar .wd-status-pill').forEach(function (p) {
+  p.className = 'wd-status-pill ' + (widest ? 'is-attn' : 'is-ok');
+  p.querySelector('.wd-status-label').textContent = widest ? 'Update \u00b7 Sign in' : 'Up to date'; });
 var de = document.documentElement, cw = de.clientWidth;
 var bar = document.querySelector('.topbar');
 function shown(e) { return e.getClientRects().length > 0; }
-var sel = '.home-btn, .hamburger-btn, h1, .theme-toggle';
+var sel = '.home-btn, .hamburger-btn, h1, .wd-status-pill, .theme-toggle';
 var parts = Array.from(bar.querySelectorAll(sel)).filter(shown).map(function (e) {
   var r = e.getBoundingClientRect();
   return { n: (e.id || (typeof e.className === 'string' ? e.className : e.tagName)).split(' ')[0],
@@ -108,7 +112,7 @@ def _make(kind, binary):
             cls.driver.set_window_size(1100, 1000)
             cls.driver.get(cls.base + "/report.html")   # a page of ours to host the frame
 
-        def _measure(self, page, width):
+        def _measure(self, page, width, widest=False):
             """The page in a fresh frame `width` wide, measured once it is up."""
             d = self.driver
             d.switch_to.default_content()
@@ -122,7 +126,7 @@ def _make(kind, binary):
             while time.time() < deadline and not d.execute_script(ready):
                 time.sleep(0.1)
             time.sleep(0.2)
-            m = d.execute_script(MEASURE_JS)
+            m = d.execute_script(MEASURE_JS, widest)
             # A check that cannot measure is not a pass.
             self.assertEqual(m["iw"], width, "the frame is not %dpx wide" % width)
             return m
@@ -143,9 +147,10 @@ def _make(kind, binary):
         def test_nothing_scrolls_sideways_at_any_width_from_a_small_phone_to_a_desktop(self):
             for page in FIXED + UNCHANGED:
                 for width in WIDTHS:
-                    what = "%s %dpx" % (page, width)
-                    with self.subTest(what):
-                        self._assert_fits(self._measure(page, width), what)
+                    for widest in (False, True):
+                        what = "%s %dpx%s" % (page, width, " + widest pill" if widest else "")
+                        with self.subTest(what):
+                            self._assert_fits(self._measure(page, width, widest), what)
 
         def test_home_and_the_theme_button_keep_their_names_when_they_become_icons(self):
             for page in FIXED:

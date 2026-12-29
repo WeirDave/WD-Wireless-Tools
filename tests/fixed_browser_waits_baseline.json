@@ -16,6 +16,7 @@
   "test_settings_and_setup_stay_different.py": 1,
   "test_settings_frame_holds_still_browser.py": 5,
   "test_settings_links_land_on_their_section_browser.py": 2,
+  "test_status_pill_in_header_browser.py": 3,
   "test_walls_cards_and_templates_browser.py": 2,
   "test_walls_delete_names_drawn_walls_browser.py": 1,
   "test_walls_edit_dialog_fits_browser.py": 1,
