@@ -12,7 +12,7 @@ What is measured here, on the real page over ``http.server`` with a stub API
 with a very long file name:
 
 * at 360, 390 and 430px, in the classic and the compact Configure layout,
-  with and without an "Update" pill waiting: the page does not scroll
+  with the status pill quiet and at its widest: the page does not scroll
   sideways, no two header controls overlap, every stepper step is inside the
   window, and the chip's long name is cut with an ellipsis rather than
   widening the header;
@@ -86,7 +86,7 @@ function rect(sel) {
 }
 var parts = ['.report-wiz-topbar .home-btn', '.report-wiz-topbar .hamburger-btn',
   '#fileBadge', '.report-toolbar-center h1', '.report-wiz-topbar .wd-project-chip',
-  '.report-wiz-topbar .wd-update-pill', '.report-wiz-topbar .theme-toggle']
+  '.report-wiz-topbar .wd-status-pill', '.report-wiz-topbar .theme-toggle']
   .map(rect).filter(Boolean);
 var overlaps = [], outside = [];
 parts.forEach(function (a, i) {
@@ -113,9 +113,11 @@ return {
 """
 
 PILL_JS = """
-document.querySelectorAll('.report-wiz-topbar .theme-toggle').forEach(function (t) {
-  var b = document.createElement('button'); b.className = 'wd-update-pill'; b.type = 'button';
-  b.textContent = 'Update'; t.parentNode.insertBefore(b, t); });
+var widest = arguments[0];
+document.querySelectorAll('.report-wiz-topbar .wd-status-pill').forEach(function (p) {
+  p.className = 'wd-status-pill ' + (widest ? 'is-attn' : 'is-ok');
+  p.querySelector('.wd-status-label').textContent = widest ? 'Update \u00b7 Sign in' : 'Up to date';
+});
 """
 
 
@@ -203,13 +205,12 @@ def _make(kind, binary):
         def _measure(self, width, compact=False, pill=False):
             d = self._report(width)
             d.execute_script("localStorage.setItem('wd-report-compact', arguments[0]);", "1" if compact else "0")
-            d.execute_script("document.querySelectorAll('.report-wiz-topbar .wd-update-pill').forEach(function (e) { e.remove(); });")
             d.execute_script("selectReport('placement'); goStage('configure'); window.scrollTo(0, 0);")
-            if pill:
-                d.execute_script(PILL_JS)
             self._wait_for(d, "return !document.getElementById('stageConfigure').hidden", "Configure did not open")
             time.sleep(0.15)
-            m = d.execute_script(HEADER_JS)
+            # In one script with the measuring: a refresh between the two would
+            # put the page's own label back.
+            m = d.execute_script(PILL_JS + HEADER_JS, pill)
             # A check that cannot measure is not a pass: the frame must really be this wide.
             self.assertEqual(m["iw"], width, "the frame is not %dpx wide" % width)
             return m
@@ -224,12 +225,12 @@ def _make(kind, binary):
                 self.assertLessEqual(s["r"], m["cw"] + 0.5, "%s: step %s is cut off at the right" % (what, s["stage"]))
             self.assertLessEqual(m["navRight"], m["cw"] + 0.5, "%s: a stage button is past the edge" % what)
 
-        def test_a_phone_header_fits_in_both_layouts_with_and_without_an_update_pill(self):
+        def test_a_phone_header_fits_in_both_layouts_with_the_pill_quiet_and_at_its_widest(self):
             for width in PHONES:
                 for compact in (False, True):
                     for pill in (False, True):
                         what = "%dpx %s%s" % (width, "compact" if compact else "classic",
-                                              " + update pill" if pill else "")
+                                              " + widest pill" if pill else "")
                         with self.subTest(what):
                             self._assert_fits(self._measure(width, compact, pill), what)
 
@@ -246,7 +247,7 @@ def _make(kind, binary):
         def test_the_header_does_not_collide_between_a_phone_and_a_desktop(self):
             for width in SWEEP:
                 for pill in (False, True):
-                    what = "%dpx%s" % (width, " + update pill" if pill else "")
+                    what = "%dpx%s" % (width, " + widest pill" if pill else "")
                     with self.subTest(what):
                         self._assert_fits(self._measure(width, pill=pill), what)
 

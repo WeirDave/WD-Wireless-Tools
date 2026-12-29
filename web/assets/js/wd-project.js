@@ -346,14 +346,14 @@
     return w;
   }
 
-  /* One chip beside every theme toggle, as the update pill is, because some
+  /* One chip beside every theme toggle, as the status pill is, because some
      pages keep two headers and only one shows at a time. */
   function mount() {
     document.querySelectorAll('.theme-toggle').forEach(function (toggle) {
       var anchor = toggle;
       var prev = toggle.previousElementSibling;
       if (prev && prev.classList.contains('wd-project')) return;
-      if (prev && prev.classList.contains('wd-update-pill')) {
+      if (prev && prev.classList.contains('wd-status-pill')) {
         anchor = prev;
         var before = prev.previousElementSibling;
         if (before && before.classList.contains('wd-project')) return;
@@ -375,7 +375,7 @@
   function start() { mount(); P.refresh(); }
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', start);
   else start();
-  /* The update pill is placed after load; look again so the chip lands in front
+  /* The status pill is placed after load; look again so the chip lands in front
      of it rather than behind. */
   window.addEventListener('load', function () { mount(); });
 })();

@@ -71,8 +71,7 @@ const _writeUpdateCache = () => {};
 const _setUpdateBusy = () => {};
 const _renderUpdateError = () => { errors++; };
 const _renderUpdateResult = (s) => { card = s.localVersion; };
-const _maybeShowUpdatePill = () => {};
-const _removeUpdatePill = () => {};
+const _setPillUpdate = () => {}, _wireCloudCard = () => {};
 const _isAbortError = () => false;
 const _cmpVer = () => 0;
 

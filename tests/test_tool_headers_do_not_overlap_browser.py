@@ -6,7 +6,7 @@ middle, the open-project chip and the theme toggle on the right. The title was
 ``position: absolute; left: 50%``, which takes it out of the row, so nothing
 made room for it. At 360px it was drawn over Home, the menu and the toggle;
 and it overlapped the project chip at every width up to about 1000px, and up
-to about 1200px with an "Update" pill beside the chip.
+to about 1200px with a pill beside the chip.
 
 What is measured here, on the real pages over ``http.server`` with a stub API
 whose ``project/current`` names an invented project with a very long file name,
@@ -17,7 +17,7 @@ window narrower than about 500px):
 * on the drop screen and, for the pages that have one, in the editor's header,
   no two header controls overlap, none is past the window's edge, and the page
   does not scroll sideways - at 360, 390 and 430px and at widths up to 1300px,
-  with and without an "Update" pill;
+  with the status pill quiet ("Up to date") and at its widest ("Update · Sign in");
 * on a desktop-width window, where both sides fit, the title is still centred
   in the window, exactly as before;
 * Home and the theme toggle keep their names when they become icons.
@@ -68,12 +68,11 @@ MEASURE_JS = r"""
 var root = document.querySelector(arguments[0]);
 var withPill = arguments[1];
 var de = document.documentElement, cw = de.clientWidth;
-root.querySelectorAll('.wd-update-pill').forEach(function (e) { e.remove(); });
-if (withPill) root.querySelectorAll('.header-actions .theme-toggle').forEach(function (t) {
-  var b = document.createElement('button'); b.className = 'wd-update-pill'; b.type = 'button';
-  b.textContent = 'Update'; t.parentNode.insertBefore(b, t); });
+root.querySelectorAll('.wd-status-pill').forEach(function (p) {
+  p.className = 'wd-status-pill ' + (withPill ? 'is-attn' : 'is-ok');
+  p.querySelector('.wd-status-label').textContent = withPill ? 'Update \u00b7 Sign in' : 'Up to date'; });
 function shown(e) { return e.getClientRects().length > 0; }
-var sel = '.home-btn, .hamburger-btn, .file-badge, h1, .wd-project-chip, .wd-update-pill,'
+var sel = '.home-btn, .hamburger-btn, .file-badge, h1, .wd-project-chip, .wd-status-pill,'
   + ' .theme-toggle, .header-actions .btn, #prepCheckBtn';
 var parts = Array.from(root.querySelectorAll(sel)).filter(shown).map(function (e) {
   var r = e.getBoundingClientRect();
@@ -93,6 +92,7 @@ function vis(e) { var r = e.getBoundingClientRect(); return r.width > 2 && r.hei
 var home = root.querySelector('.home-btn span'), txt = root.querySelector('.theme-toggle .txt');
 return { iw: window.innerWidth, cw: cw, sw: de.scrollWidth, overlaps: overlaps, outside: outside,
          titleMid: (h1.left + h1.right) / 2, chip: !!root.querySelector('.wd-project-chip'),
+         chips: root.querySelectorAll('.wd-project-chip').length, pills: root.querySelectorAll('.wd-status-pill').length,
          homeWord: home ? vis(home) : null, toggleWord: txt ? vis(txt) : null,
          homeText: home ? home.textContent.trim() : null, homeLabel: root.querySelector('.home-btn').getAttribute('aria-label') };
 """
@@ -147,7 +147,8 @@ def _make(kind, binary):
             # A check that cannot measure is not a pass.
             self.assertEqual(m["iw"], width, "the frame is not %dpx wide" % width)
             if not editor:    # only a header with a theme toggle gets the chip
-                self.assertTrue(m["chip"], "%s: no project chip in the header" % page)
+                self.assertEqual(m["chips"], 1, "%s: not one project chip in the header" % page)
+                self.assertEqual(m["pills"], 1, "%s: not one status pill in the header" % page)
             return m
 
         def _assert_clear(self, m, what):
@@ -159,7 +160,7 @@ def _make(kind, binary):
             for page in PAGES:
                 for width in PHONES:
                     for pill in (False, True):
-                        what = "%s %dpx%s" % (page, width, " + update pill" if pill else "")
+                        what = "%s %dpx%s" % (page, width, " + widest pill" if pill else "")
                         with self.subTest(what):
                             self._assert_clear(self._measure(page, width, pill=pill), what)
 
@@ -179,7 +180,7 @@ def _make(kind, binary):
             for page in PAGES:
                 for width in WIDTHS:
                     for pill in (False, True):
-                        what = "%s %dpx%s" % (page, width, " + update pill" if pill else "")
+                        what = "%s %dpx%s" % (page, width, " + widest pill" if pill else "")
                         with self.subTest(what):
                             self._assert_clear(self._measure(page, width, pill=pill), what)
 
