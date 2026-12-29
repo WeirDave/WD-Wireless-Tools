@@ -86,9 +86,9 @@
      To change it: make a new one with WaxFrame's
      `tools/make-dev-password-hash.mjs` and copy all three into both. */
   var DEV_PW_KDF = {
-    salt: '2393f2025c24047770f4f101e3054300',
+    salt: 'e2be6ffe91425b7350c19e9f2e49b211',
     iterations: 600000,
-    hash: 'b200b60d991c8f4e285cbfd430b0d03b843c3bd23b96cab3f4517fc0ee1197d2'
+    hash: '757434e4aa00c05c3a012e071c231d52a4c55712629aeb047b96e6b6588fc33a'
   };
 
   /* Exposed so the gate can be exercised without the plaintext. A test stubs
