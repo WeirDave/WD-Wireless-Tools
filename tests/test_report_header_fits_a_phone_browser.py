@@ -55,6 +55,8 @@ except ImportError:  # pragma: no cover
 LONG_NAME = "Sample Distribution Annex Building Two Wireless Survey Final Revision.esx"
 
 PHONES = (360, 390, 430)
+#: The smallest window still in use (iPhone SE class); the header must fit it too.
+SMALLEST = 320
 #: A phone, the widths where the single-row header used to collide, a tablet,
 #: and a desktop.
 SWEEP = (360, 430, 520, 600, 720, 800, 900, 960, 961, 1000, 1280)
@@ -225,13 +227,46 @@ def _make(kind, binary):
             self.assertLessEqual(m["navRight"], m["cw"] + 0.5, "%s: a stage button is past the edge" % what)
 
         def test_a_phone_header_fits_in_both_layouts_with_and_without_an_update_pill(self):
-            for width in PHONES:
+            for width in (SMALLEST,) + PHONES:
                 for compact in (False, True):
                     for pill in (False, True):
                         what = "%dpx %s%s" % (width, "compact" if compact else "classic",
                                               " + update pill" if pill else "")
                         with self.subTest(what):
                             self._assert_fits(self._measure(width, compact, pill), what)
+
+        def test_every_stage_of_every_report_fits_the_smallest_phone_and_the_usual_ones(self):
+            """Template, Configure and Review & Print, for every report, in both layouts.
+
+            At 320px the "What this report produces" row on Configure was 4px
+            wider than its card and its section grid was a 280px minimum in a
+            window with less than that to give, and Review & Print's four
+            buttons were one 708px nowrap row at every phone width: each made
+            the page scroll sideways.
+            """
+            for width in (SMALLEST,) + PHONES:
+                d = self._report(width)
+                ids = d.execute_script(
+                    "return Array.from(new Set(Array.from(document.querySelectorAll('[data-fn=selectReport]'))"
+                    ".map(function (e) { return e.dataset.arg; })));")
+                self.assertGreaterEqual(len(ids), 5, "the report cards were not found")
+                for compact in (False, True):
+                    d.execute_script("localStorage.setItem('wd-report-compact', arguments[0]);", "1" if compact else "0")
+                    for rid in ids:
+                        for stage in ("template", "configure", "review"):
+                            what = "%dpx %s %s %s" % (width, "compact" if compact else "classic", rid, stage)
+                            with self.subTest(what):
+                                d.execute_script("selectReport(arguments[0]); goStage(arguments[1]); window.scrollTo(0, 0);",
+                                                 rid, stage)
+                                self._wait_for(d, "return !document.getElementById('stage%s').hidden" % stage.title(),
+                                               "%s did not open" % what)
+                                time.sleep(0.05)
+                                m = d.execute_script(
+                                    "var de = document.documentElement; return { iw: window.innerWidth,"
+                                    " cw: de.clientWidth, sw: de.scrollWidth };")
+                                self.assertEqual(m["iw"], width, "the frame is not %dpx wide" % width)
+                                self.assertLessEqual(m["sw"], m["cw"],
+                                                     "%s: page scrolls sideways (%d > %d)" % (what, m["sw"], m["cw"]))
 
         def test_a_long_project_name_is_cut_with_an_ellipsis_inside_the_chip(self):
             for width in PHONES:
