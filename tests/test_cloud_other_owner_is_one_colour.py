@@ -64,7 +64,9 @@ def _data():
 class _TwoOwners(_Stub):
     #: Every API request and how it ended, for the failure message.
     answers: list = []
-    #: Set by the test that checks the failure message: hang up on the list.
+    #: What the page asked to have saved.
+    saved: list = []
+    #: Hang up on the list, for a page that never gets one.
     drop_list = False
 
     def _send(self, payload):
@@ -87,8 +89,11 @@ class _TwoOwners(_Stub):
         self.wfile.write(body)
 
     def do_POST(self):
+        body = b""
         with contextlib.suppress(Exception):
-            self.rfile.read(int(self.headers.get("Content-Length") or 0))
+            body = self.rfile.read(int(self.headers.get("Content-Length") or 0))
+        if self.path.endswith("/settings/update"):
+            self.saved.append(json.loads(body))
         if self.drop_list and self.path.endswith("/get_data"):
             self.answers.append("%s: hung up on purpose" % self.path)
             self.close_connection = True
@@ -326,6 +331,38 @@ class OtherOwnerIsOneColour(unittest.TestCase):
         self.assertIn("Load failed", why["messages"], why)
         self.assertEqual("projects", why["tab"], why)
         self.assertNotIn("unreadable", json.dumps(why))
+
+    def test_the_toolbar_works_before_there_is_a_list(self):
+        """Mine, and a search, pressed on a page whose list has not come."""
+        _TwoOwners.drop_list = True
+        try:
+            self._open(2)
+            _TwoOwners.saved.clear()
+            self.driver.execute_script("window.__why.threw.length = 0;")
+            self.driver.find_element(
+                "css selector", '.owner-btn[data-owner="mine"]').click()
+            box = self.driver.find_element("id", "searchBox")
+            box.send_keys("survey")
+            want = {"patch": {"cloud": {"default_owner_filter": "mine"}}}
+            deadline = time.monotonic() + 10
+            while time.monotonic() < deadline and want not in _TwoOwners.saved:
+                time.sleep(0.1)
+            why = json.loads(self._why().split("\n", 1)[1])
+        finally:
+            _TwoOwners.drop_list = False
+        self.assertEqual([], why["threw"], why)
+        self.assertEqual("mine", why["owner_filter"], why)
+        self.assertIn(want, _TwoOwners.saved)
+        #: And the list, when it does come, obeys what was pressed.
+        self.driver.execute_script("refreshData(true, { background: false });")
+        deadline = time.monotonic() + 20
+        while time.monotonic() < deadline:
+            got = json.loads(self.driver.execute_script(PROBE))
+            if got["yours"]:
+                break
+            time.sleep(0.25)
+        self.assertTrue(got["yours"], self._why())
+        self.assertIsNone(got["theirs"], got)
 
     def _read(self, theme):
         self.driver.execute_script(
