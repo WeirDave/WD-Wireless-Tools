@@ -46,6 +46,8 @@ from tests.test_ci_runs_the_node_tests import workflow_steps  # noqa: E402
 from tools import user_dir as ud  # noqa: E402
 
 WORKFLOW = ROOT / ".github" / "workflows" / "tests.yml"
+#: Every job that needs a Mac, in a run of its own.
+MAC_WORKFLOW = ROOT / ".github" / "workflows" / "mac-tests.yml"
 
 
 def _jobs(text: str) -> dict[str, list[str]]:
@@ -64,6 +66,27 @@ def _jobs(text: str) -> dict[str, list[str]]:
     return jobs
 
 
+def _triggers(text: str) -> dict[str, list[str]]:
+    """Each event under `on:`, with the filters it carries."""
+    events: dict[str, list[str]] = {}
+    inside, name = False, None
+    for line in text.splitlines():
+        if not line.strip() or line.lstrip().startswith("#"):
+            continue
+        if not line.startswith(" "):
+            inside = line.rstrip() == "on:"
+            continue
+        if not inside:
+            continue
+        m = re.match(r"^  ([\w-]+):\s*$", line)
+        if m:
+            name = m.group(1)
+            events[name] = []
+        else:
+            events[name].append(line.strip())
+    return events
+
+
 def _value(block: list[str], key: str) -> str | None:
     for line in block:
         m = re.match(rf"^\s+{re.escape(key)}:\s*(.*?)\s*$", line)
@@ -73,17 +96,14 @@ def _value(block: list[str], key: str) -> str | None:
 
 
 def _matrix(block: list[str]) -> dict[str, list[str]]:
-    """The lists of the matrix. One that a release shortens is read as it is
-    everywhere else: `fromJSON(inputs.mac != 'off' && '[all]' || '[fewer]')`."""
+    """The lists of the matrix."""
     out, inside = {}, False
     for line in block:
         if re.match(r"^\s+matrix:\s*$", line):
             inside = True
             continue
         if inside:
-            m = (re.match(r"^\s{8}([\w-]+):\s*\[(.*)\]\s*$", line)
-                 or re.match(r"^\s{8}([\w-]+):\s*\$\{\{ fromJSON\(inputs\.mac != 'off'"
-                             r" && '\[(.*?)\]' \|\|", line))
+            m = re.match(r"^\s{8}([\w-]+):\s*\[(.*)\]\s*$", line)
             if not m:
                 break
             out[m.group(1)] = [v.strip().strip("'\"")
@@ -124,16 +144,52 @@ def _runs(text: str) -> list[dict]:
 
 
 class EachBrowserIsTestedExactlyOnce(unittest.TestCase):
-    """The workflow, expanded job by job and combination by combination."""
+    """Both workflows, expanded job by job and combination by combination."""
 
     def setUp(self):
-        self.runs = _runs(WORKFLOW.read_text(encoding="utf-8"))
+        self.windows = _runs(WORKFLOW.read_text(encoding="utf-8"))
+        self.mac = _runs(MAC_WORKFLOW.read_text(encoding="utf-8"))
+        self.runs = self.windows + self.mac
 
     def test_the_jobs_were_read(self):
         """Every assertion below is vacuous over an empty list."""
-        jobs = {r["job"] for r in self.runs}
-        self.assertEqual(jobs, {"test", "browsers", "safari"}, self.runs)
-        self.assertEqual(sum(r["job"] == "test" for r in self.runs), 4)
+        self.assertEqual({r["job"] for r in self.windows}, {"test", "browsers"})
+        self.assertEqual({r["job"] for r in self.mac}, {"test", "safari"})
+        for runs in (self.windows, self.mac):
+            self.assertEqual(sum(r["job"] == "test" for r in runs), 2, runs)
+
+    def test_a_missing_mac_cannot_redden_the_tests_run(self):
+        """GitHub cancels a job that waits 15 minutes for a Mac, and one
+        cancelled job makes its whole run red. So no job in `tests.yml` may
+        need a Mac, and every job in the other file does."""
+        self.assertEqual({r["runs_on"] for r in self.windows}, {"windows-latest"})
+        for r in self.mac:
+            self.assertTrue(r["runs_on"].startswith("macos-"), r)
+
+    def test_a_mac_test_that_fails_is_not_hidden(self):
+        """The split is there so that nothing has to be ignored."""
+        for path in (WORKFLOW, MAC_WORKFLOW):
+            for name, block in _jobs(path.read_text(encoding="utf-8")).items():
+                self.assertIsNone(_value(block, "continue-on-error"),
+                                  "%s: %s" % (path.name, name))
+
+    def test_both_run_on_the_same_pushes_and_pull_requests(self):
+        on_main = ["branches: [main]"]
+        for path in (WORKFLOW, MAC_WORKFLOW):
+            events = _triggers(path.read_text(encoding="utf-8"))
+            self.assertEqual(events.get("push"), on_main, path.name)
+            self.assertEqual(events.get("pull_request"), on_main, path.name)
+
+    def test_the_mac_runs_the_same_suite_as_windows(self):
+        """Two copies of one list of steps, so a change to one that misses the
+        other is caught here. Steps start at the same line in both."""
+        def steps(path):
+            block = _jobs(path.read_text(encoding="utf-8"))["test"]
+            return block[block.index("    steps:"):]
+        self.assertEqual(steps(WORKFLOW), steps(MAC_WORKFLOW))
+        pythons = [_matrix(_jobs(p.read_text(encoding="utf-8"))["test"])
+                   for p in (WORKFLOW, MAC_WORKFLOW)]
+        self.assertEqual(pythons[0], pythons[1])
 
     def test_every_job_says_on_or_off(self):
         """An empty value reads as "on" to `tests.browsers`, so a missing
@@ -172,7 +228,7 @@ class TheSafariJobCannotPassByDrivingNothing(unittest.TestCase):
     """
 
     def setUp(self):
-        text = WORKFLOW.read_text(encoding="utf-8")
+        text = MAC_WORKFLOW.read_text(encoding="utf-8")
         self.block = _jobs(text)["safari"]
         self.script = "\n".join(self.block)
 

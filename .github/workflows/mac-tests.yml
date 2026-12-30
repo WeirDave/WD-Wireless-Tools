@@ -1,0 +1,183 @@
+name: Mac tests
+
+# Every job that needs a Mac, and nothing else.
+#
+# They were in `tests.yml` until GitHub kept having no Mac free: a job nobody
+# picks up is cancelled after 15 minutes ("The job was not acquired by Runner"),
+# and one of those turned the whole Tests run red with every test in it green.
+# Here a missing Mac can only redden this run, so a red Tests run always means
+# something failed on Windows or in Firefox, Chrome or Edge.
+#
+# **A Mac test that fails still turns this run red**, and that is the point:
+# `continue-on-error` would have hidden it. To tell the two apart, open the run -
+# "cancelled" with no steps is a missing Mac, "failure" is a test.
+#
+# No release calls this file. `tests/test_release_is_automatic.py` holds that.
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: tests-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  # The same suite as the `test` job in `tests.yml`, which says why each step
+  # is there. `tests/test_ci_splits_and_parallelises_the_suite.py` holds the
+  # two lists of steps equal.
+  test:
+    name: macos-latest / Python ${{ matrix.python-version }}
+    runs-on: macos-latest
+    timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      matrix:
+        python-version: ['3.11', '3.14']
+    env:
+      WD_BROWSER_TESTS: 'off'
+
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+        with:
+          fetch-depth: 0
+
+      - name: Set up Python
+        uses: actions/setup-python@5fda3b95a4ea91299a34e894583c3862153e4b97  # v7.0.0
+        with:
+          python-version: ${{ matrix.python-version }}
+          cache: pip
+          cache-dependency-path: requirements.txt
+
+      - name: Set up Node.js
+        uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1  # v7.1.0
+        with:
+          node-version: '22'
+
+      - name: Install dependencies
+        run: |
+          python -m pip install --upgrade pip
+          python -m pip install -r requirements.txt
+          python -m pip install -r requirements-dev.txt
+
+      - name: Report which browsers are available
+        run: python -m tests.browsers_report
+
+      - name: Run safety suite
+        run: python scripts/run_tests.py
+
+      - name: Compile Python sources
+        run: python -m compileall -q server.py tools tests
+
+      - name: Check dependency consistency
+        run: python -m pip check
+
+  # Safari, in a job of its own on macOS - the only place it exists.
+  #
+  # It cannot join the matrix above: Safari has no binary to point at and no
+  # headless mode, it runs as the logged-in user on the runner's desktop, and
+  # the machine allows one Safari session at a time, so its modules run one
+  # after another instead of side by side.
+  #
+  # `WD_BROWSERS: safari` is what asks for it (`browsers.safari_requested`),
+  # which puts Safari into `browsers.triple()` as a fourth browser for every
+  # module that builds its drivers from it. `scripts/run_tests.py` then runs
+  # every browser module except the few in `browsers.SAFARI_NOT_APPLICABLE`
+  # (each printed with its reason), exits non-zero if Safari cannot be
+  # started, and fails any module that skipped every test - a job that is
+  # green because Safari never started is the failure this file already had
+  # once, for Firefox, Chrome and Edge.
+  # `tests/test_ci_splits_and_parallelises_the_suite.py` holds all of it.
+  #
+  # Its failures have been hard to tell apart from the runner: it has failed on
+  # a different test from one run to the next, on `main` too. It informs a
+  # decision rather than makes it.
+  safari:
+    name: safari / macOS
+    # macos-15, not macos-latest. On macos-26 the virtual Mac's Safari paints
+    # nothing but the page background into a screenshot, whatever the page
+    # holds; on macos-15 it paints what is there. Both fail to read a canvas back
+    # (see `browsers.CPU_CANVAS_JS`), which the tests answer.
+    runs-on: macos-15
+    # One Safari session at a time, so every browser module runs one after
+    # another. Raised from 30 when it grew from one module to all of them.
+    timeout-minutes: 120
+    env:
+      WD_BROWSER_TESTS: 'on'
+      WD_BROWSERS: safari
+
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+        with:
+          fetch-depth: 0
+
+      # Safari costs about 40 minutes (one session per machine, so its modules
+      # run one after another), and the page-layout differences it exists to
+      # catch come from stylesheets. So it runs when a stylesheet changed, or
+      # when started by hand from the Actions tab (workflow_dispatch). Any
+      # other change skips the steps below and the job finishes in seconds.
+      - name: Decide whether this change needs Safari
+        id: css
+        env:
+          EVENT: ${{ github.event_name }}
+          BEFORE: ${{ github.event.before }}
+          PR_BASE: ${{ github.event.pull_request.base.sha }}
+        run: |
+          base="$BEFORE"
+          [ "$EVENT" = pull_request ] && base="$PR_BASE"
+          run=true
+          if [ "$EVENT" != workflow_dispatch ] && [ -n "$base" ] && git cat-file -e "$base^{commit}" 2>/dev/null; then
+            if git diff --name-only "$base" HEAD | grep -qi '[.]css$'; then run=true; else run=false; fi
+          fi
+          echo "run=$run" >> "$GITHUB_OUTPUT"
+          echo "Safari needed: $run"
+
+      - name: Set up Python
+        if: ${{ steps.css.outputs.run == 'true' }}
+        uses: actions/setup-python@5fda3b95a4ea91299a34e894583c3862153e4b97  # v7.0.0
+        with:
+          python-version: '3.14'
+          cache: pip
+          cache-dependency-path: requirements.txt
+
+      - name: Set up Node.js
+        if: ${{ steps.css.outputs.run == 'true' }}
+        uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1  # v7.1.0
+        with:
+          node-version: '22'
+
+      - name: Install dependencies
+        if: ${{ steps.css.outputs.run == 'true' }}
+        run: |
+          python -m pip install --upgrade pip
+          python -m pip install -r requirements.txt
+          python -m pip install -r requirements-dev.txt
+
+      # Safari refuses WebDriver sessions until this has been run once.
+      - name: Enable Safari's WebDriver
+        if: ${{ steps.css.outputs.run == 'true' }}
+        run: sudo safaridriver --enable
+
+      # The virtual Mac's screen is 1024x768, and a window cannot be put
+      # beyond what the tests ask of one (a 2519-wide window for the plan on
+      # a large monitor). Not fatal: a failure here shows up as the tests that
+      # need the room.
+      - name: Give the virtual Mac a larger screen
+        if: ${{ steps.css.outputs.run == 'true' }}
+        run: swift scripts/ci_set_display.swift || echo "the screen size could not be changed"
+
+      - name: Report which browsers are available
+        if: ${{ steps.css.outputs.run == 'true' }}
+        run: python -m tests.browsers_report
+
+      - name: Run the Safari tests
+        if: ${{ steps.css.outputs.run == 'true' }}
+        run: python scripts/run_tests.py --browsers-only
