@@ -12,7 +12,7 @@ converting scale, building installer-ready reports, trimming floor plans, and la
 An independent project, not affiliated with or endorsed by Ekahau.
 
 [![Latest Release](https://img.shields.io/github/v/release/WeirDave/WD-Wireless-Tools?style=for-the-badge&color=1e77ac)](https://github.com/WeirDave/WD-Wireless-Tools/releases/latest)
-[![Tests](https://img.shields.io/github/actions/workflow/status/WeirDave/WD-Wireless-Tools/tests.yml?branch=main&style=for-the-badge&label=Windows%20%2B%20macOS)](https://github.com/WeirDave/WD-Wireless-Tools/actions/workflows/tests.yml)
+[![Tests](https://img.shields.io/github/actions/workflow/status/WeirDave/WD-Wireless-Tools/tests.yml?branch=main&style=for-the-badge&label=Tests%20on%20Windows)](https://github.com/WeirDave/WD-Wireless-Tools/actions/workflows/tests.yml)
 [![License](https://img.shields.io/github/license/WeirDave/WD-Wireless-Tools?style=for-the-badge)](LICENSE)
 [![Sponsor](https://img.shields.io/badge/Sponsor-%E2%9D%A4-ea4aaa?style=for-the-badge)](https://github.com/sponsors/WeirDave)
 
@@ -29,7 +29,7 @@ An independent project, not affiliated with or endorsed by Ekahau.
 
 <table>
 <tr>
-<td width="20%" align="center"><img src="web/assets/cloud-manager-v8.0-560x560.png" alt="Cloud Manager" width="105"><br><b>Cloud Manager</b><br><sub>v4.101.2 · Desktop</sub></td>
+<td width="20%" align="center"><img src="web/assets/cloud-manager-v8.0-560x560.png" alt="Cloud Manager" width="105"><br><b>Cloud Manager</b><br><sub>v4.101.3 · Desktop</sub></td>
 <td width="20%" align="center"><img src="web/assets/quick-walls-v8.0-560x560.png" alt="Quick Walls" width="105"><br><b>Quick Walls</b><br><sub>v7.81.2 · Desktop</sub></td>
 <td width="20%" align="center"><img src="web/assets/squirrel-v8.0-560x560.png" alt="Squirrel" width="105"><br><b>Squirrel</b><br><sub>v1.32.1 · Desktop</sub></td>
 <td width="20%" align="center"><img src="web/assets/scale-v8.0-560x560.png" alt="Scale" width="105"><br><b>Scale</b><br><sub>v1.7.1 · Desktop</sub></td>
@@ -245,7 +245,7 @@ python server.py
 The startup banner identifies the installed suite version:
 
 ```text
-WIRELESS TOOLS  v2.265.0
+WIRELESS TOOLS  v2.265.1
 A suite of Ekahau workflow tools.
 
 Open http://localhost:8675/ in your browser to get started.

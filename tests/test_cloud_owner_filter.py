@@ -173,6 +173,49 @@ class OwnerFilterBehaviour(unittest.TestCase):
         """)
 
     @unittest.skipUnless(shutil.which("node"), "Node.js is not installed")
+    def test_a_choice_made_before_the_list_arrives_is_saved_too(self):
+        """Drawing the list threw while there was none, and saving came after
+        drawing - so the button moved and the next visit forgot it. The real
+        `renderRows` runs here; `renderLedger` reads the list as it does."""
+        self.run_block("""
+          const from = source.indexOf('function renderRows() {');
+          if (from < 0) throw new Error('renderRows moved');
+          let to = from, depth = 0, seen = false;
+          while (to < source.length && !(seen && depth === 0)) {
+            if (source[to] === '{') { depth++; seen = true; }
+            else if (source[to] === '}') depth--;
+            to++;
+          }
+          const list = { innerHTML: 'Loading' };
+          let drawn = 0;
+          document.getElementById = (id) => ({
+            ownerFilterNotice: notice, rowsContainer: list,
+            searchBox: { value: '' } })[id] || null;
+          document.documentElement = { scrollTop: 0 };
+          Object.assign(globalThis, {
+            _dupSig: '', _dupSigDrawn: '', lastChkIndex: null, _searching: false,
+            _renderJumpNav() {}, renderSearchNotice() {}, updateBulkBar() {},
+            refreshSelAll() {}, renderDuplicates() {},
+            renderLedger() { drawn++; return 'rows: ' + data.matched.length; } });
+          globalThis.renderRows = (0, eval)('(' + source.slice(from, to) + ')');
+
+          globalThis.data = null;
+          setOwnerFilterUI('others');
+          check('the choice was not applied', ownerFilter() === 'others');
+          check('the choice was not saved: ' + JSON.stringify(saved),
+                JSON.stringify(saved) === '[{"default_owner_filter":"others"}]');
+          check('it wiped the loading message: ' + list.innerHTML,
+                list.innerHTML === 'Loading' && drawn === 0);
+
+          globalThis.data = { matched: [1, 2] };
+          setOwnerFilterUI('mine');
+          check('a list that is there was not drawn: ' + list.innerHTML,
+                list.innerHTML === 'rows: 2' && drawn === 1);
+          check('the second choice was not saved', saved.length === 2);
+          done();
+        """)
+
+    @unittest.skipUnless(shutil.which("node"), "Node.js is not installed")
     def test_a_filter_that_could_not_be_saved_says_it_is_only_for_this_visit(self):
         """Losing the preference is survivable; claiming to have saved it is
         not. The filter is applied either way - only the remembering failed -

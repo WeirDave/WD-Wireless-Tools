@@ -23,6 +23,8 @@ import re
 import unittest
 from pathlib import Path
 
+from tests.test_ci_splits_and_parallelises_the_suite import _jobs, _value
+
 ROOT = Path(__file__).resolve().parent.parent
 FLOW = ROOT / ".github" / "workflows"
 AUTO = (FLOW / "auto-release.yml").read_text(encoding="utf-8")
@@ -78,14 +80,9 @@ class AMacInformsAPullRequestAndDoesNotGateARelease(unittest.TestCase):
     """Releases were held up for hours by jobs on a Mac: Safari failed a
     different test on each run, on `main` as well, and the suite jobs were
     cancelled because GitHub had no Mac free. One such job anywhere in the
-    called workflow leaves the whole release unpublished. They are switched
-    off for a release run and nowhere else.
+    called workflow leaves the whole release unpublished.
 
-    The condition is the part that could quietly go wrong, so it is pinned
-    exactly. In a GitHub expression a missing value and `false` both coerce to
-    0 and compare equal, so `inputs.mac != false` would skip the Mac on
-    every pull request, where `inputs` is empty. Testing a *string* for 'off'
-    is true for an absent input and false only for the release.
+    They have a workflow of their own, `mac-tests.yml`, that no release calls.
     """
 
     @staticmethod
@@ -99,31 +96,42 @@ class AMacInformsAPullRequestAndDoesNotGateARelease(unittest.TestCase):
             out.append(l)
         return "\n".join(out)
 
-    def test_both_ways_to_release_turn_the_mac_off(self):
-        for flow in (AUTO, RELEASE):
-            self.assertRegex(self._block(flow, "tests"), r"with:\s*\n\s+mac: 'off'")
+    @staticmethod
+    def _runners_of(start):
+        """`{file: runners}` for a workflow and every one it calls, however
+        deep - what has to finish before the first one is green."""
+        seen, todo = {}, [start]
+        while todo:
+            name = todo.pop()
+            if name in seen:
+                continue
+            seen[name] = set()
+            for block in _jobs((FLOW / name).read_text(encoding="utf-8")).values():
+                runner = _value(block, "runs-on")
+                if runner:
+                    seen[name].add(runner)
+                called = _value(block, "uses")
+                if called and called.startswith("./.github/workflows/"):
+                    todo.append(called.rsplit("/", 1)[1])
+        return seen
 
-    def test_the_input_defaults_to_running_it(self):
-        head = TESTS[:TESTS.index("\njobs:")]
-        self.assertRegex(head, r"mac:\s*\n(?:\s+#.*\n|\s+description:.*\n)*\s+type: string"
-                               r"\s*\n\s+default: 'on'")
+    def test_nothing_a_release_waits_for_needs_a_mac(self):
+        for start in ("auto-release.yml", "release.yml"):
+            reached = self._runners_of(start)
+            self.assertLessEqual({"tests.yml", "release-assets.yml"}, set(reached))
+            for name, runners in reached.items():
+                #: Named exactly, so a runner picked by an expression, which
+                #: could turn out to be a Mac, does not pass either.
+                self.assertLessEqual(runners, {"windows-latest", "ubuntu-latest"},
+                                     f"{start} reaches {name}")
 
-    def test_the_jobs_are_skipped_only_for_off(self):
-        self.assertIn("if: ${{ inputs.mac != 'off' }}", self._block(TESTS, "safari"))
-        self.assertIn("""os: ${{ fromJSON(inputs.mac != 'off' && '["windows-latest", "macos-latest"]' || '["windows-latest"]') }}""",
-                      self._block(TESTS, "test"))
+    def test_the_mac_jobs_still_exist(self):
+        """Leaving them out of a release must not mean not having them."""
+        self.assertEqual(self._runners_of("mac-tests.yml"),
+                         {"mac-tests.yml": {"macos-latest", "macos-15"}})
 
     def test_the_suite_on_windows_always_runs(self):
-        """Only the list of machines may depend on the switch, not the job."""
         self.assertNotRegex(self._block(TESTS, "test"), r"(?m)^    if:")
-
-    def test_every_job_on_a_mac_has_the_switch(self):
-        """A new one without it would hold up releases again."""
-        jobs = re.findall(r"(?m)^  ([\w-]+):\s*$", TESTS[TESTS.index("\njobs:"):])
-        on_a_mac = [j for j in jobs if "macos" in self._block(TESTS, j)]
-        self.assertEqual(on_a_mac, ["test", "safari"])
-        for job in on_a_mac:
-            self.assertIn("inputs.mac != 'off'", self._block(TESTS, job))
 
     def test_the_other_browsers_still_gate_the_release(self):
         """Turning the Mac off must not become turning the browsers off."""

@@ -62,9 +62,42 @@ def _data():
 
 
 class _TwoOwners(_Stub):
+    #: Every API request and how it ended, for the failure message.
+    answers: list = []
+    #: What the page asked to have saved.
+    saved: list = []
+    #: Hang up on the list, for a page that never gets one.
+    drop_list = False
+
+    def _send(self, payload):
+        try:
+            super()._send(payload)
+        except OSError as err:
+            self.answers.append("%s: could not answer, %s: %s" % (
+                self.path, type(err).__name__, err))
+            raise
+        self.answers.append("%s: answered" % self.path)
+
+    def do_GET(self):
+        if self.path != "/__why.js":
+            return super().do_GET()
+        body = WATCH.encode("utf-8")
+        self.send_response(200)
+        self.send_header("Content-Type", "text/javascript")
+        self.send_header("Content-Length", str(len(body)))
+        self.end_headers()
+        self.wfile.write(body)
+
     def do_POST(self):
+        body = b""
         with contextlib.suppress(Exception):
-            self.rfile.read(int(self.headers.get("Content-Length") or 0))
+            body = self.rfile.read(int(self.headers.get("Content-Length") or 0))
+        if self.path.endswith("/settings/update"):
+            self.saved.append(json.loads(body))
+        if self.drop_list and self.path.endswith("/get_data"):
+            self.answers.append("%s: hung up on purpose" % self.path)
+            self.close_connection = True
+            return None
         if self.path.endswith("/get_data"):
             return self._send(_data())
         if self.path.endswith("/get_duplicates"):
@@ -136,6 +169,64 @@ return JSON.stringify(out);
 """
 
 
+#: Loaded by the page before the list is asked for, so a list that never comes
+#: leaves a reason. The page shows a failed load as a toast and the test used
+#: to discard anything it threw, so a CI failure said only that there were no
+#: rows - in Chrome, once, on a commit that passed everywhere else.
+#:
+#: Served as a file and not sent through `execute_script`: Firefox runs that in
+#: a sandbox, where a replaced `fetch` throws on every call and the page's own
+#: `let` variables do not exist.
+WATCH = """
+window.__why = { requests: [], threw: [] };
+(function () {
+  const real = window.fetch;
+  window.fetch = function (url) {
+    const seen = { url: String(url && url.url || url), outcome: 'no answer yet' };
+    const t0 = performance.now();
+    const after = s => s + ' after ' + Math.round(performance.now() - t0) + ' ms';
+    window.__why.requests.push(seen);
+    const p = real.apply(window, arguments);
+    p.then(r => { seen.outcome = after('HTTP ' + r.status); },
+           e => { seen.outcome = after('failed, ' + e); });
+    return p;
+  };
+})();
+window.addEventListener('error', e => window.__why.threw.push(e.message));
+window.addEventListener('unhandledrejection',
+  e => window.__why.threw.push(String(e.reason)));
+
+// What the page was doing when the wait ran out. Each value is read on its
+// own, so one that has been renamed says so instead of losing the rest.
+window.__whyNow = function () {
+  const get = f => { try { return f(); } catch (e) { return 'unreadable: ' + e; } };
+  const text = s => Array.from(document.querySelectorAll(s))
+    .map(n => n.textContent.trim()).join(' | ').slice(0, 300);
+  return JSON.stringify({
+    requests: window.__why.requests,
+    threw: window.__why.threw,
+    list_says: get(() => text('#rowsContainer')),
+    messages: get(() => text('.toast-text')),
+    rows: get(() => document.querySelectorAll('.ledger-row').length),
+    tab: get(() => currentTab),
+    owner_filter: get(() => _ownerFilterState),
+    matched_in_data: get(() => data ? data.matched.length : null),
+    lists_asked: get(() => _dataSeq),
+    lists_applied: get(() => _dataSeqApplied),
+  });
+};
+"""
+
+LOAD_WATCH = """
+const done = arguments[arguments.length - 1];
+const s = document.createElement('script');
+s.src = '/__why.js';
+s.onload = () => done(true);
+s.onerror = () => done(false);
+document.head.appendChild(s);
+"""
+
+
 class OtherOwnerIsOneColour(unittest.TestCase):
 
     kind = None
@@ -173,23 +264,34 @@ class OtherOwnerIsOneColour(unittest.TestCase):
         cls.server = None
 
     def setUp(self):
+        got = self._open(45)
+        self.assertTrue(got and got["theirs"] and got["yours"],
+                        "the two rows never finished drawing: %r\n%s"
+                        % (got, self._why()))
+
+    def _open(self, seconds):
+        """Open the page, ask for the list, and return the last reading."""
         url = "http://127.0.0.1:%d/cloud.html" % self.port
         self.driver.get(url)
         with contextlib.suppress(Exception):
             self.driver.execute_script("localStorage.clear()")
         self.driver.get(url)
+        _TwoOwners.answers.clear()
+        self.assertTrue(self.driver.execute_async_script(LOAD_WATCH),
+                        "the watcher script did not load")
         self.driver.execute_script("""
           const a = document.getElementById('appScreen');
           if (a) a.style.display = 'flex';
           const l = document.getElementById('loginScreen');
           if (l) l.style.display = 'none';
-          try { switchTab('projects'); } catch (e) {}
-          try { setOwnerFilterUI('all'); } catch (e) {}
-          try { refreshData(false); } catch (e) {}
+          const note = (what, e) => window.__why.threw.push(what + ': ' + e);
+          try { switchTab('projects'); } catch (e) { note('switchTab', e); }
+          try { setOwnerFilterUI('all'); } catch (e) { note('setOwnerFilterUI', e); }
+          try { refreshData(false); } catch (e) { note('refreshData', e); }
         """)
         #: Both rows and both bands, bounded and loud - a later refresh can
         #: replace the first render, so wait for the finished shape.
-        deadline = time.monotonic() + 45
+        deadline = time.monotonic() + seconds
         got = None
         while time.monotonic() < deadline:
             got = json.loads(self.driver.execute_script(PROBE))
@@ -197,8 +299,70 @@ class OtherOwnerIsOneColour(unittest.TestCase):
                     and got["yours"]["btn"]):
                 break
             time.sleep(0.25)
-        self.assertTrue(got and got["theirs"] and got["yours"],
-                        "the two rows never finished drawing: %r" % got)
+        return got
+
+    def _why(self):
+        """Both ends of it: what the page asked for and got, and what the
+        stub server answered."""
+        try:
+            page = json.loads(self.driver.execute_script(
+                "return window.__whyNow();"))
+        except Exception as err:  # the browser itself may be what went
+            page = {"page": "could not be read, %s: %s" % (
+                type(err).__name__, err)}
+        page["server"] = list(_TwoOwners.answers)
+        return "Why:\n" + json.dumps(page, indent=2)
+
+    def test_a_list_that_never_comes_says_why(self):
+        """The failure message is only read when something is already wrong,
+        so it is made to happen here: the server hangs up on the list."""
+        _TwoOwners.drop_list = True
+        try:
+            got = self._open(3)
+            why = json.loads(self._why().split("\n", 1)[1])
+        finally:
+            _TwoOwners.drop_list = False
+        self.assertIsNone(got["theirs"], "the list came anyway: %r" % got)
+        lists = [r for r in why["requests"] if r["url"].endswith("/get_data")]
+        self.assertTrue(lists, why)
+        for r in lists:
+            self.assertIn("failed", r["outcome"], why)
+        self.assertIn("/api/cloud/get_data: hung up on purpose", why["server"])
+        self.assertIn("Load failed", why["messages"], why)
+        self.assertEqual("projects", why["tab"], why)
+        self.assertNotIn("unreadable", json.dumps(why))
+
+    def test_the_toolbar_works_before_there_is_a_list(self):
+        """Mine, and a search, pressed on a page whose list has not come."""
+        _TwoOwners.drop_list = True
+        try:
+            self._open(2)
+            _TwoOwners.saved.clear()
+            self.driver.execute_script("window.__why.threw.length = 0;")
+            self.driver.find_element(
+                "css selector", '.owner-btn[data-owner="mine"]').click()
+            box = self.driver.find_element("id", "searchBox")
+            box.send_keys("survey")
+            want = {"patch": {"cloud": {"default_owner_filter": "mine"}}}
+            deadline = time.monotonic() + 10
+            while time.monotonic() < deadline and want not in _TwoOwners.saved:
+                time.sleep(0.1)
+            why = json.loads(self._why().split("\n", 1)[1])
+        finally:
+            _TwoOwners.drop_list = False
+        self.assertEqual([], why["threw"], why)
+        self.assertEqual("mine", why["owner_filter"], why)
+        self.assertIn(want, _TwoOwners.saved)
+        #: And the list, when it does come, obeys what was pressed.
+        self.driver.execute_script("refreshData(true, { background: false });")
+        deadline = time.monotonic() + 20
+        while time.monotonic() < deadline:
+            got = json.loads(self.driver.execute_script(PROBE))
+            if got["yours"]:
+                break
+            time.sleep(0.25)
+        self.assertTrue(got["yours"], self._why())
+        self.assertIsNone(got["theirs"], got)
 
     def _read(self, theme):
         self.driver.execute_script(

@@ -2109,6 +2109,12 @@ function renderRows() {
      longer on screen. `renderSearchNotice` hides itself on that tab. */
   renderSearchNotice();
   if (currentTab === 'duplicates') { renderDuplicates(); return; }
+  /* No list yet: still loading, or the first load failed. The toolbar works
+     before then, and drawing threw - which also stopped whatever the caller
+     had left to do, so a press of Mine was applied and never saved. What is
+     on screen ("Loading…", or the error) stays; the filter, search and letter
+     are all read again when the list arrives. */
+  if (!data) return;
   /* Rebuilding the list scrolls him back to the top of ninety-eight sites,
      which is its own way of losing his place. */
   const _scroller = document.scrollingElement || document.documentElement;

@@ -101,7 +101,7 @@ jobs:
           fi
 
       # **The suite is not run twice on the same tree.** A merged pull request
-      # has already run all four jobs on exactly this code, and running them
+      # has already run the whole suite on exactly this code, and running them
       # again was ~27 minutes of nothing but waiting between the merge and the
       # release. It is skipped only when the tree being released is provably
       # the one that was tested - `scripts/tested_head.py` says when that is -
@@ -141,14 +141,11 @@ jobs:
   tests:
     needs: decide
     if: needs.decide.outputs.needed == 'true' && needs.decide.outputs.tested != 'true'
+    # No job on a Mac gates a release. GitHub often has no Mac free and then
+    # cancels the job, and Safari has failed on a different test each run; either
+    # kept a finished release unpublished. They are in `mac-tests.yml`, which
+    # runs beside the release on the push itself and is never called from here.
     uses: ./.github/workflows/tests.yml
-    with:
-      # No job on a Mac gates a release. GitHub often has no Mac free and then
-      # cancels the job, and Safari has failed on a different test each run;
-      # either kept a finished release unpublished. They run beside the release,
-      # on the push itself. The suite on Windows and the other browsers still
-      # must pass. `tests.yml` explains why the test is for 'off'.
-      mac: 'off'
 
   publish:
     needs: [decide, tests]
