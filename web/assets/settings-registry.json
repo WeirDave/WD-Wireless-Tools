@@ -82,6 +82,16 @@
       "control": "sTerminalTab"
     },
     {
+      "key": "global.browser_link",
+      "label": "Start WD Wireless Tools from a browser bookmark",
+      "category": "preference",
+      "owner": "Suite",
+      "section": "general",
+      "home": "settings",
+      "control": "sBrowserLink",
+      "windowsOnly": true
+    },
+    {
       "key": "global.subfolders",
       "label": "Default subfolders",
       "category": "preference",

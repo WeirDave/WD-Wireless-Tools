@@ -225,6 +225,14 @@ Pick either — you can switch later from **Menu → About** without reinstallin
 
 The launcher installs missing dependencies, starts the local service, and opens `http://localhost:8675`. Keep its terminal window open while using the suite.
 
+On Windows, a browser bookmark can start the suite:
+
+1. Start the suite once with `Start WD Wireless Tools.bat`.
+2. Open **Menu → Suite Settings → General** and find **Start WD Wireless Tools from a browser bookmark**. It is on by default.
+3. Drag the **WD Wireless Tools** link under it to the bookmarks toolbar, or make a bookmark with the address `wdwirelesstools:start`.
+
+If the suite is already running, the bookmark opens its page. The browser asks for permission the first time. After moving the suite's folder, start it once again with the Start file. Turning the setting off removes the link from Windows.
+
 For detailed, task-by-task instructions, see the **[WD Wireless Tools User Guide](docs/USER_MANUAL.md)**.
 
 ### Updating
@@ -245,7 +253,7 @@ python server.py
 The startup banner identifies the installed suite version:
 
 ```text
-WIRELESS TOOLS  v2.265.1
+WIRELESS TOOLS  v2.266.0
 A suite of Ekahau workflow tools.
 
 Open http://localhost:8675/ in your browser to get started.

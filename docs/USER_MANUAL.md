@@ -2686,6 +2686,7 @@ folded sections and dismissed tips are not settings; they stay in the browser.
 | --- | --- | --- |
 | **Local project folder** | Settings | The root folder your site folders live in; Cloud Manager scans it |
 | **Open the launcher in a Windows Terminal tab** | Settings | Windows only. On by default. `Start WD Wireless Tools.bat` opens as a tab in your open Windows Terminal window instead of a console of its own. Off: it always runs in the window it was started from. Either way, a restart stays in the tab or window it is in |
+| **Start WD Wireless Tools from a browser bookmark** | Settings | Windows only. On by default. Registers the address `wdwirelesstools:start`, and shows a link to drag to the bookmarks toolbar. Off: the address is removed from Windows and the bookmark stops working. See [Start it from a browser bookmark](#start-it-from-a-browser-bookmark) |
 | **Default subfolders** | Settings | Folders created in every new site folder |
 | **Custom destinations** | Settings | Extra sorting bins for Squirrel, each with its own file types |
 
@@ -2860,6 +2861,35 @@ says so and stops, and you start it again once the work has finished. If a copy
 is stuck and never finishes, set `WD_FORCE_RESTART=1` before starting the
 launcher and it is replaced regardless.
 
+### Start it from a browser bookmark
+
+Windows only. A bookmark can start the suite, so you do not have to find the
+Start file.
+
+1. Start the suite once with `Start WD Wireless Tools.bat`. That registers the
+   bookmark's address with Windows, for your account only.
+2. Open **Menu → Suite Settings → General** and find **Start WD Wireless Tools
+   from a browser bookmark**. It is on by default.
+3. Drag the **WD Wireless Tools** link under it to the bookmarks toolbar. To
+   make the bookmark by hand, give it the address `wdwirelesstools:start`.
+
+The first time you use it, the browser asks for permission to open the link.
+
+If the suite is not running, the bookmark runs the Start file, and the page opens
+once the suite is up. If it is already running, the bookmark opens its page and
+never restarts it, even while it is busy. A second click while it is starting
+does nothing.
+
+**After moving the suite's folder**, start it once again with the Start file. The
+bookmark then points at the new place. It uses the port the suite was last
+started on with the Start file.
+
+**Turning the setting off** and pressing **Save** removes the link from Windows.
+The bookmark itself stays in your browser until you delete it, but does nothing.
+
+Any website can try the same address. All it can do is start the suite or open
+its page, and the browser asks first.
+
 ---
 
 ## Update or Uninstall
@@ -2933,9 +2963,12 @@ your saved cloud sign-in, the log. An update replaces the program only.
 
 1. In Cloud Manager, **Menu → Forget Cloud Login** removes the saved sign-in
    and its key (also **Forget Login** in Suite Settings → Cloud Manager).
-2. Close the suite's terminal window.
-3. Delete the install folder.
-4. For a clean removal, delete `~/.wd_wireless_tools/` too. Until you do, your
+2. On Windows, turn off **Start WD Wireless Tools from a browser bookmark** in
+   **Suite Settings → General** and press **Save**. That removes the bookmark's
+   address from Windows.
+3. Close the suite's terminal window.
+4. Delete the install folder.
+5. For a clean removal, delete `~/.wd_wireless_tools/` too. Until you do, your
    settings and templates stay there, ready for a reinstall.
 
 ---
@@ -3039,6 +3072,7 @@ puts its text on the clipboard. Other messages go away by themselves.
 | SmartScreen blocks the launcher | **More info → Run anyway**, once you are sure it came from this project's release page |
 | macOS will not open the launcher | Right-click it, choose **Open**, confirm **Open** |
 | The browser did not open | Go to `http://localhost:8675` while the terminal is open |
+| The bookmark does nothing, or the browser does not know the address | Start the suite once with `Start WD Wireless Tools.bat`, also after moving its folder. Check that **Start WD Wireless Tools from a browser bookmark** is on in Suite Settings → General |
 | A banner says the server is running old code | Press **Restart now**. It appears after an update or pull, when the running copy is older than the files on disk |
 | A custom wall template is missing | Look in `~/.wd_wireless_tools/templates/`; updates never write there. Check you are on the same computer and user account. Move templates between machines with **Backup & restore** |
 

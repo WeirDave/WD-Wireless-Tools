@@ -102,6 +102,7 @@ class TheOverviewReportsRealValues(unittest.TestCase):
 
         const registry = JSON.parse(fs.readFileSync(process.argv[2], 'utf8'));
         const settings = JSON.parse(process.argv[3]);
+        const windowsServer = true;  // every registered setting is listed there
         const hosts = JSON.parse(process.argv[4]).map(function (sec) {
           return { sec: sec, html: '',
                    getAttribute: function () { return sec; },

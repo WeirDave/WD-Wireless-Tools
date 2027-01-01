@@ -48,6 +48,9 @@ DEFAULTS = {
         # runs before anything else, so it has to be readable without the
         # server.
         "terminal_tab": True,
+        # Windows only: register `wdwirelesstools:start`, so a browser
+        # bookmark can start the app. See tools/browser_link.py.
+        "browser_link": True,
     },
     "organizer": {
         "image_ext": [

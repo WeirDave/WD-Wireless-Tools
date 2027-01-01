@@ -18,6 +18,9 @@
     });
   }
 
+  /* Whether the server runs on Windows, where the bookmark link works. */
+  var windowsServer = false;
+
   /* The tool behind the panel read its settings once, when it loaded. Telling
      it a save happened is what stops it going on using the old value - he
      changes the units, closes the panel, and the report has to render in the
@@ -35,6 +38,8 @@
     API('settings/get', {}).then(function (r) {
       if (!r.ok) return;
       settings = r.settings;
+      windowsServer = r.browserLink === true;
+      document.getElementById('sBrowserLinkField').hidden = !windowsServer;
       showLastExport((r.settings.global || {}).last_settings_export);
       populate();
       checkCloud();
@@ -217,6 +222,7 @@
 
     document.getElementById('sOutputDir').value = g.output_dir || '';
     document.getElementById('sTerminalTab').checked = g.terminal_tab !== false;
+    document.getElementById('sBrowserLink').checked = g.browser_link !== false;
     renderSubfolders(g.subfolders || [], g.subfolder_names || {});
     renderCustomDests(g.custom_destinations || []);
 
@@ -478,6 +484,7 @@
       global: {
         output_dir: document.getElementById('sOutputDir').value,
         terminal_tab: document.getElementById('sTerminalTab').checked,
+        browser_link: document.getElementById('sBrowserLink').checked,
         subfolders: cleanKeys,
         subfolder_names: cleanNames,
         custom_destinations: collectCustomDests()
@@ -543,7 +550,12 @@
         announceSave();
         loadOverviews();          // the values below the controls move too
         loadWallTemplates();      // and the template list, in case one changed
-        WD.toast('Settings saved', 'ok');
+        if (r.browserLinkError) {
+          WD.toast('Settings saved, but Windows refused to change the '
+            + 'bookmark link: ' + r.browserLinkError, 'warn');
+        } else {
+          WD.toast('Settings saved', 'ok');
+        }
       } else {
         WD.toast(r.error || 'Save failed', 'error');
       }
@@ -877,7 +889,8 @@
       var host = hosts[h];
       var want = (host.getAttribute('data-section') || '').split(',');
       var mine = rows.filter(function (r) {
-        return want.indexOf(r.section) !== -1;
+        return want.indexOf(r.section) !== -1
+          && (windowsServer || !r.windowsOnly);
       });
       if (!mine.length) { host.innerHTML = ''; continue; }
       var html = '<div class="s-ov-title">What is saved</div>';

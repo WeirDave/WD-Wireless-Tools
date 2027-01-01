@@ -39,6 +39,7 @@ from tools.cloud_manager import (CloudManager, redact_urls,
 from tools.folder_organizer import FolderOrganizer
 from tools.rename_manager import RenameManager
 from tools.template_store import TemplateStore
+from tools import browser_link
 from tools import bug_report
 from tools import capacity_profiles
 from tools import cloud_realign
@@ -1139,8 +1140,29 @@ def _checked_patch(patch):
     return patch
 
 
+#: True only in a server the Start file launched; set by main(). See
+#: browser_link.started_by_start_file.
+_owns_browser_link = False
+
+
+def _sync_browser_link():
+    """Make the registration match the setting. Returns why it could not."""
+    if not _owns_browser_link:
+        return None
+    try:
+        # Strict: settings that cannot be read say nothing about this one, so
+        # the registration is left as it is.
+        settings = suite_settings.load_settings(strict=True)
+        browser_link.sync(settings["global"].get("browser_link") is not False, PORT)
+    except Exception as exc:
+        applog.note_failure("changing the browser bookmark link", exc)
+        return str(exc)
+    return None
+
+
 SETTINGS_ACTIONS = {
-    "get":              lambda d: {"ok": True, "settings": suite_settings.load_settings()},
+    "get":              lambda d: {"ok": True, "settings": suite_settings.load_settings(),
+                                   "browserLink": browser_link.supported()},
     "update":           lambda d: {"ok": True, "settings": suite_settings.update_settings(_checked_patch(d.get("patch", {})))},
     "needs_setup":      lambda d: {"ok": True, "needed": suite_settings.needs_setup()},
     "complete_setup":   lambda d: {"ok": True, "settings": suite_settings.update_settings(
@@ -1855,7 +1877,12 @@ def api_settings(action):
         return jsonify({"error": f"unknown action: {action}"}), 404
     try:
         data = request.get_json(silent=True) or {}
-        return jsonify(fn(data))
+        result = fn(data)
+        if action in ("update", "complete_setup", "import_apply"):
+            problem = _sync_browser_link()
+            if problem:
+                result["browserLinkError"] = problem
+        return jsonify(result)
     except KeyError as e:
         return _route_failed(e, 400, prefix="missing field: ")
     except Exception as e:
@@ -2838,6 +2865,9 @@ def main():
     # this module has not finished loading - which is what the tracked-module
     # test exists to prevent.
     applog.install(app_version=_STARTUP_VERSIONS.get("suite"))
+    global _owns_browser_link
+    _owns_browser_link = browser_link.started_by_start_file()
+    _sync_browser_link()
     _print_banner()
     _warn_about_stale_dependencies()
     threading.Thread(target=_open_browser, daemon=True).start()
